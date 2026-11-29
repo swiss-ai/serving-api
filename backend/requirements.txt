@@ -14,6 +14,7 @@ annotated-types==0.8.0
     # via pydantic
 anyio==4.15.1
     # via
+    #   fastapi
     #   httpx
     #   httpx2
     #   openai
@@ -43,7 +44,7 @@ colorama==0.4.6 ; sys_platform == 'win32'
     # via loguru
 cryptography==50.0.2
     # via pyjwt
-fastapi==0.162.0
+fastapi==0.165.0
     # via -r requirements.in
 frozenlist==1.8.0
     # via
@@ -79,9 +80,9 @@ idna==3.20
     #   yarl
 jiter==0.17.0
     # via openai
-langfuse==5.1.0
+langfuse==5.2.0
     # via -r requirements.in
-loguru==0.7.3
+loguru==0.8.0
     # via -r requirements.in
 mako==1.4.3
     # via alembic
@@ -91,7 +92,7 @@ multidict==7.1.0
     # via
     #   aiohttp
     #   yarl
-openai==3.42.0
+openai==3.60.0
     # via -r requirements.in
 opentelemetry-api==1.45.1
     # via
@@ -134,7 +135,7 @@ psycopg2-binary==2.9.13
     # via -r requirements.in
 pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
     # via cffi
-pydantic==2.14.2
+pydantic==2.14.4
     # via
     #   -r requirements.in
     #   fastapi
@@ -142,9 +143,9 @@ pydantic==2.14.2
     #   openai
     #   pydantic-settings
     #   sqlmodel
-pydantic-core==2.50.2
+pydantic-core==2.50.5
     # via pydantic
-pydantic-settings==2.16.2
+pydantic-settings==2.16.3
     # via -r requirements.in
 pyjwt==2.15.1
     # via -r requirements.in
@@ -152,7 +153,7 @@ python-dotenv==1.2.4
     # via
     #   -r requirements.in
     #   pydantic-settings
-python-multipart==0.0.33
+python-multipart==0.0.34
     # via -r requirements.in
 redis==8.1.0
     # via -r requirements.in
@@ -168,7 +169,7 @@ sqlalchemy==2.1.6
     #   -r requirements.in
     #   alembic
     #   sqlmodel
-sqlmodel==0.0.48
+sqlmodel==0.0.50
     # via -r requirements.in
 starlette==1.9.0
     # via fastapi
