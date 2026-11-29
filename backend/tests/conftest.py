@@ -17,6 +17,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def pytest_configure(config):
+    # Model authorization is off by default in deployments; the suite covers
+    # the feature, so it runs with it on. test_authorization_flag.py covers off.
+    os.environ.setdefault("MODEL_AUTHORIZATION_ENABLED", "true")
     config.addinivalue_line(
         "markers",
         "e2e: real sign-up flow against Authentik in testcontainers "

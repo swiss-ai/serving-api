@@ -26,6 +26,14 @@ class Settings(BaseSettings):
     authentik_client_secret: str = ""
     database_url: str = ""
     auth_secret: str = ""
+    # Label-based model authorization (ADR-0001/0002): per-caller filtering of
+    # /v1/models*, the 403 gate on inference routes, /v1/model-access/* and the
+    # "Manage access" menu. Experimental, so OFF unless a deployment opts in.
+    # Off means every model is treated as public, exactly as before the
+    # feature: `authorization` labels and stored overrides are ignored, not
+    # enforced. The labels are self-asserted by mesh peers, so this is not a
+    # confidentiality guarantee until the mesh authenticates its workers.
+    model_authorization_enabled: bool = False
     auth_trust_host: bool = False
     # Accept the historical OCF_* env var names in addition to the canonical
     # OTELA_* ones so existing deployments keep working through the rename.

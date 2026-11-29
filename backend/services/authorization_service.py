@@ -226,13 +226,25 @@ def _build_dnt_view(data: dict) -> dict:
     return {"entries": entries, "owners": owners}
 
 
+def authorization_enabled() -> bool:
+    """Whether label-based model authorization is switched on for this
+    deployment (``MODEL_AUTHORIZATION_ENABLED``). Read at call time, not at
+    import, so every caller sees one answer."""
+    return get_settings().model_authorization_enabled
+
+
 def effective_authorization(labels: dict | None, overrides: dict[str, str]) -> str:
     """The policy actually in force for one peer entry: its override if the
     launch has one, otherwise the ``authorization`` label it started with.
 
     An empty launch_id never matches an override — a launch from before SML
     stamped UUIDs has no identity to attach one to, and must not collide
-    with every other such launch under the "" key."""
+    with every other such launch under the "" key.
+
+    With the feature switched off every entry reads as public, so listings
+    show everything, nothing is restricted and no two launches can conflict."""
+    if not authorization_enabled():
+        return ""
     labels = labels or {}
     launch_id = labels.get("launch_id", "")
     if launch_id and launch_id in overrides:
@@ -342,7 +354,11 @@ async def ensure_model_access(engine, token: str, model_id: str) -> None:
     let a same-named public launch widen access to a restricted model,
     and any allow at all would route callers' prompts to a replica they
     never chose to trust. Refusing loudly turns a collision into a
-    visible operational error instead of a silent leak."""
+    visible operational error instead of a silent leak.
+
+    A no-op while the feature is switched off: no lookup, no 403."""
+    if not authorization_enabled():
+        return
     if not isinstance(model_id, str):
         # Several routes pass the raw body value unvalidated; a non-string
         # id can't be looked up (unhashable) — treat it like an unknown
