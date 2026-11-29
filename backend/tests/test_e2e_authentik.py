@@ -223,8 +223,21 @@ def access_token(stack):
     return r.json()["access_token"]
 
 
+KEY_ACCEPTED = 404
+
+
 def _key_status(api, key):
-    return api.get("/v1/profile", headers={"Authorization": f"Bearer {key}"}).status_code
+    """Status of a request that only the API-key check decides.
+
+    /v1/tokenize is guarded by require_auth, and an id that is not
+    <namespace>/<org>/<name> is refused locally right after it, so no upstream
+    is involved: 401 means the key was rejected, 404 means it was accepted.
+    """
+    return api.post(
+        "/v1/tokenize",
+        headers={"Authorization": f"Bearer {key}"},
+        json={"model": "key-check"},
+    ).status_code
 
 
 def test_signup_with_real_authentik_token(api, access_token):
@@ -236,7 +249,7 @@ def test_signup_with_real_authentik_token(api, access_token):
     assert body["api_key"].startswith("sk-rc-")
     assert body["budget"] > 0
 
-    assert _key_status(api, body["api_key"]) == 200
+    assert _key_status(api, body["api_key"]) == KEY_ACCEPTED
     assert _key_status(api, "sk-rc-not-a-real-key") == 401
 
     # Signing in again returns the same key.
@@ -254,7 +267,7 @@ def test_rotate_with_real_authentik_token(api, access_token):
 
     assert new != old
     assert _key_status(api, old) == 401
-    assert _key_status(api, new) == 200
+    assert _key_status(api, new) == KEY_ACCEPTED
 
 
 def test_garbage_token_is_rejected_by_authentik(api):

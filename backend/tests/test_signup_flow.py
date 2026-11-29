@@ -26,8 +26,21 @@ def signed_in_as(client, monkeypatch):
     return _as
 
 
+KEY_ACCEPTED = 404
+
+
 def _api_key_status(client, key):
-    return client.get("/v1/profile", headers={"Authorization": f"Bearer {key}"}).status_code
+    """Status of a request that only the API-key check decides.
+
+    /v1/tokenize is guarded by require_auth, and an id that is not
+    <namespace>/<org>/<name> is refused locally right after it, so no upstream
+    is involved: 401 means the key was rejected, 404 means it was accepted.
+    """
+    return client.post(
+        "/v1/tokenize",
+        headers={"Authorization": f"Bearer {key}"},
+        json={"model": "key-check"},
+    ).status_code
 
 
 def _new_email():
@@ -49,8 +62,7 @@ def test_first_signin_over_http_issues_a_working_key(client, signed_in_as):
     assert again.json()["api_key"] == key
 
     # The key passes the same require_auth check the inference routes use.
-    # /v1/profile is behind it and answers locally, so no upstream is involved.
-    assert _api_key_status(client, key) == 200
+    assert _api_key_status(client, key) == KEY_ACCEPTED
     # Control: a made-up key is rejected.
     assert _api_key_status(client, "sk-rc-not-a-real-key") == 401
 
@@ -65,7 +77,7 @@ def test_rotated_key_replaces_the_old_one(client, signed_in_as):
     assert new != old
 
     assert _api_key_status(client, old) == 401
-    assert _api_key_status(client, new) == 200
+    assert _api_key_status(client, new) == KEY_ACCEPTED
 
 
 def test_profile_rejects_bad_idp_token_with_401(client, monkeypatch):
