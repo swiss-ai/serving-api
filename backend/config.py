@@ -35,6 +35,12 @@ class Settings(BaseSettings):
     # confidentiality guarantee until the mesh authenticates its workers.
     model_authorization_enabled: bool = False
     auth_trust_host: bool = False
+    # Whether a first sign-in creates an account (an API key). Set
+    # SIGNUPS_ENABLED=false to close a deployment to new users: people who
+    # already have a key are unaffected, anyone else gets a 403 from
+    # /v1/profile and no key. Authentication is unchanged; this only stops
+    # new keys being issued.
+    signups_enabled: bool = True
     # Accept the historical OCF_* env var names in addition to the canonical
     # OTELA_* ones so existing deployments keep working through the rename.
     # Python attribute access stays `settings.otela_*`.

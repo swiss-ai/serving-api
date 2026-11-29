@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
 from backend.services.auth_service import (
+    SignupsClosedError,
     get_email_for_token,
     get_profile_from_accesstoken,
     get_or_create_apikey,
@@ -68,6 +69,12 @@ async def get_profile(
         # this user's launches by name instead of by email address.
         api_key = get_or_create_apikey(
             request.app.state.engine, email, user_profile.get("name", "")
+        )
+    except SignupsClosedError:
+        logger.info("GET /v1/profile: sign-up refused, sign-ups are closed")
+        raise HTTPException(
+            status_code=403,
+            detail="Sign-ups are closed on this deployment. Existing accounts are not affected.",
         )
     except Exception:
         logger.exception("GET /v1/profile: API key lookup/create failed")
