@@ -380,6 +380,19 @@ const apiUrl = process.env.VITE_API_URL || import.meta.env.VITE_API_URL || 'http
         }
       });
 
+      if (response.status === 403) {
+        // Sign-ups are closed (SIGNUPS_ENABLED=false) and this user has no key.
+        const closed = await response.json().catch(() => ({}));
+        const loadingMessage = document.getElementById('loadingMessage');
+        const errorMessage = document.getElementById('errorMessage');
+        if (loadingMessage) loadingMessage.classList.add('hidden');
+        if (errorMessage) {
+          errorMessage.classList.remove('hidden');
+          errorMessage.textContent = closed.detail || 'Sign-ups are closed on this deployment.';
+        }
+        return;
+      }
+
       if (!response.ok) {
         throw new Error(`Error: ${response.status}`);
       }

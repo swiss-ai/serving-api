@@ -8,8 +8,15 @@ from backend.models.entities import APIKey
 from backend.redis_cache import get_token_cache
 
 
+class SignupsClosedError(Exception):
+    """A user without a key signed in while SIGNUPS_ENABLED is false."""
+
+
 def get_or_create_apikey(engine, owner_email: str, owner_name: str = "") -> APIKey:
     """The caller's key, created on first sign-in.
+
+    When sign-ups are closed (``SIGNUPS_ENABLED=false``) nothing is created:
+    a user with no key raises :class:`SignupsClosedError` instead.
 
     ``owner_name`` is the IdP's ``name`` claim, refreshed on every profile
     load: it is how the public model catalogue can credit a launcher without
@@ -25,6 +32,8 @@ def get_or_create_apikey(engine, owner_email: str, owner_name: str = "") -> APIK
             select(APIKey).where(APIKey.owner_email == owner_email)
         ).first()
         if api_key is None:
+            if not get_settings().signups_enabled:
+                raise SignupsClosedError(owner_email)
             key = f"sk-rc-{secrets.token_urlsafe(16)}"
             api_key = APIKey(
                 key=key, owner_email=owner_email, owner_name=name, budget=1000
