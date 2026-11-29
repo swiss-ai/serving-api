@@ -28,12 +28,23 @@ from backend.services.model_access_service import (
     normalize_policy_value,
     set_overrides,
 )
-from backend.services.authorization_service import grants_access, normalize_policy
+from backend.services.authorization_service import (
+    authorization_enabled,
+    grants_access,
+    normalize_policy,
+)
 from backend.services.identity_service import display_names
 from backend.services.model_service import get_all_models
 from backend.services.monitoring_service import is_admin, resolve_owner_email
 
-router = APIRouter()
+
+def _require_enabled() -> None:
+    """These routes do not exist while the feature is switched off."""
+    if not authorization_enabled():
+        raise HTTPException(status_code=404, detail="Not Found")
+
+
+router = APIRouter(dependencies=[Depends(_require_enabled)])
 security = HTTPBearer()
 settings = get_settings()
 

@@ -2,6 +2,8 @@
 
 **Status**: Accepted (2026-08-03) — one consequence amended by [ADR-0002](0002-post-launch-access-overrides.md)
 
+**Deployment**: experimental and off by default. It is enabled per deployment with `MODEL_AUTHORIZATION_ENABLED=true`. While off, every model is treated as public: `authorization` labels and stored overrides are ignored, the inference gate does nothing, `/v1/model-access/*` answers 404 and no card offers "Manage access". See "Labels are self-asserted" under Consequences for why this is not yet a confidentiality guarantee.
+
 ## Context
 
 Every model served on the OpenTela mesh was visible to and usable by every user of the Serving API. We need per-user access control: a launcher must be able to restrict a model to themselves or to an explicit set of collaborators.

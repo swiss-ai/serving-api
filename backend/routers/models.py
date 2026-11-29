@@ -4,6 +4,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from backend.middleware.auth import optional_security
 from backend.services.auth_service import get_email_for_token
 from backend.services.authorization_service import (
+    authorization_enabled,
     effective_authorization,
     grants_access,
     normalize_policy,
@@ -206,7 +207,8 @@ def _presented(
                 # the owner is — the comparison that used to need the owner's
                 # address AND the viewer's happens here instead. Presentation
                 # only: /v1/model-access re-checks on every read and write.
-                "can_manage_access": may_edit(caller.email, owner_email, caller.admin),
+                "can_manage_access": authorization_enabled()
+                and may_edit(caller.email, owner_email, caller.admin),
                 "authorization_conflict": entry.get("id") in conflicted,
             }
         )

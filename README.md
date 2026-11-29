@@ -100,6 +100,10 @@ OpenTela (formerly OCF / "Open Compute Framework") is maintained upstream at [et
 
 ## Model Authorization
 
+> **Experimental, off by default.** Set `MODEL_AUTHORIZATION_ENABLED=true` to turn it on.
+> While it is off every model is public and everything in this section is inert:
+> labels and overrides are ignored and `/v1/model-access/*` answers 404.
+
 Models launched via [SML](https://github.com/swiss-ai/model-launch) carry an
 OpenTela peer label `authorization` that controls who can see and use them:
 
