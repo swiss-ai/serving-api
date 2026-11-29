@@ -3,7 +3,8 @@
 Does what a new user does, with a dedicated test account:
   1. get an access token from Authentik (client_credentials + app password)
   2. GET /v1/profile -> API key is issued (or returned)
-  3. the key passes require_auth (GET /v1/mcp)
+  3. the key passes require_auth (POST /v1/tokenize with an id that is not
+     namespaced: a rejected key gets 401, an accepted one a local 404)
   4. optionally, a 1-token chat completion (SYNTHETIC_MODEL)
 
 Exits non-zero with the failing step on any problem. Standard library only,
@@ -103,9 +104,14 @@ def main():
     auth = {"Authorization": f"Bearer {key}"}
 
     def key_works():
-        status, text = _request("GET", f"{api}/v1/mcp", headers=auth)
-        if status != 200:
-            raise RuntimeError(f"/v1/mcp {status}: {text[:300]}")
+        # require_auth runs first; an accepted key is then refused locally
+        # because the id is not <namespace>/<org>/<name>, so no upstream is
+        # called. 401 would mean the key itself was rejected.
+        status, text = _request(
+            "POST", f"{api}/v1/tokenize", headers=auth, body={"model": "key-check"}
+        )
+        if status != 404:
+            raise RuntimeError(f"/v1/tokenize {status}: {text[:300]}")
 
     step("API key passes auth", key_works)
 
