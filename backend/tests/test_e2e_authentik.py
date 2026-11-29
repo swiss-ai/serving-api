@@ -224,7 +224,7 @@ def access_token(stack):
 
 
 def _key_status(api, key):
-    return api.get("/v1/mcp", headers={"Authorization": f"Bearer {key}"}).status_code
+    return api.get("/v1/profile", headers={"Authorization": f"Bearer {key}"}).status_code
 
 
 def test_signup_with_real_authentik_token(api, access_token):

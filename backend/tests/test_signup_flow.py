@@ -27,7 +27,7 @@ def signed_in_as(client, monkeypatch):
 
 
 def _api_key_status(client, key):
-    return client.get("/v1/mcp", headers={"Authorization": f"Bearer {key}"}).status_code
+    return client.get("/v1/profile", headers={"Authorization": f"Bearer {key}"}).status_code
 
 
 def _new_email():
@@ -49,7 +49,7 @@ def test_first_signin_over_http_issues_a_working_key(client, signed_in_as):
     assert again.json()["api_key"] == key
 
     # The key passes the same require_auth check the inference routes use.
-    # /v1/mcp is behind it and answers locally, so no upstream is involved.
+    # /v1/profile is behind it and answers locally, so no upstream is involved.
     assert _api_key_status(client, key) == 200
     # Control: a made-up key is rejected.
     assert _api_key_status(client, "sk-rc-not-a-real-key") == 401
