@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     # /v1/profile and no key. Authentication is unchanged; this only stops
     # new keys being issued.
     signups_enabled: bool = True
+    # Whether a request may carry a media URL (image_url, audio_url,
+    # video_url, ...) for the model server to download, rather than inline
+    # data. Off by default: media must be sent inline as a data: URI.
+    remote_media_urls_allowed: bool = False
     # Accept the historical OCF_* env var names in addition to the canonical
     # OTELA_* ones so existing deployments keep working through the rename.
     # Python attribute access stays `settings.otela_*`.
