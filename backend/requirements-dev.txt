@@ -45,7 +45,7 @@ backoff==2.2.1
     #   -c requirements.txt
     #   -r requirements.in
     #   langfuse
-cachetools==7.2.8
+cachetools==8.0.3
     # via
     #   -c requirements.txt
     #   -r requirements.in
@@ -55,7 +55,7 @@ certifi==2026.10.19
     #   httpcore
     #   httpx
     #   requests
-cffi==2.1.1 ; platform_python_implementation != 'PyPy'
+cffi==2.1.1
     # via
     #   -c requirements.txt
     #   cryptography
@@ -67,11 +67,6 @@ click==8.5.0
     # via
     #   -c requirements.txt
     #   uvicorn
-colorama==0.4.6 ; sys_platform == 'win32'
-    # via
-    #   -c requirements.txt
-    #   loguru
-    #   pytest
 cryptography==50.0.2
     # via
     #   -c requirements.txt
@@ -105,7 +100,7 @@ httpcore==1.0.9
     # via
     #   -c requirements.txt
     #   httpx
-httpcore2==2.16.0 ; sys_platform != 'emscripten'
+httpcore2==2.16.0
     # via
     #   -c requirements.txt
     #   httpx2
@@ -118,10 +113,6 @@ httpx2==2.16.0
     # via
     #   -c requirements.txt
     #   openai
-httpx2-jsfetch==1.0 ; sys_platform == 'emscripten'
-    # via
-    #   -c requirements.txt
-    #   httpx2
 idna==3.20
     # via
     #   -c requirements.txt
@@ -174,7 +165,7 @@ opentelemetry-api==1.45.1
     #   opentelemetry-exporter-otlp-proto-http
     #   opentelemetry-sdk
     #   opentelemetry-semantic-conventions
-opentelemetry-exporter-http-transport==0.66b1
+opentelemetry-exporter-http-transport[requests]==0.66b1
     # via
     #   -c requirements.txt
     #   opentelemetry-exporter-otlp-proto-http
@@ -226,7 +217,7 @@ psycopg2-binary==2.9.13
     # via
     #   -c requirements.txt
     #   -r requirements.in
-pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
+pycparser==3.12
     # via
     #   -c requirements.txt
     #   cffi
@@ -249,7 +240,7 @@ pydantic-settings==2.16.3
     #   -r requirements.in
 pygments==2.21.0
     # via pytest
-pyjwt==2.15.1
+pyjwt[crypto]==2.15.1
     # via
     #   -c requirements.txt
     #   -r requirements.in
@@ -265,8 +256,6 @@ python-multipart==0.0.34
     # via
     #   -c requirements.txt
     #   -r requirements.in
-pywin32==312 ; sys_platform == 'win32'
-    # via docker
 redis==8.1.0
     # via
     #   -c requirements.txt
@@ -300,7 +289,7 @@ starlette==1.9.0
     #   fastapi
 testcontainers==4.15.0
     # via -r requirements-dev.in
-truststore==0.10.5 ; sys_platform != 'emscripten'
+truststore==0.10.5
     # via
     #   -c requirements.txt
     #   httpcore2
@@ -309,7 +298,6 @@ typing-extensions==4.16.0
     # via
     #   -c requirements.txt
     #   alembic
-    #   anyio
     #   fastapi
     #   langfuse
     #   openai
@@ -340,10 +328,6 @@ uvicorn==0.54.0
     # via
     #   -c requirements.txt
     #   -r requirements.in
-win32-setctime==1.2.0 ; sys_platform == 'win32'
-    # via
-    #   -c requirements.txt
-    #   loguru
 wrapt==2.5.1
     # via
     #   -c requirements.txt
