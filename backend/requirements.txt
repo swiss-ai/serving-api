@@ -88,6 +88,8 @@ mako==1.4.3
     # via alembic
 markupsafe==3.0.4
     # via mako
+maxminddb==3.3.0
+    # via -r requirements.in
 multidict==7.1.0
     # via
     #   aiohttp

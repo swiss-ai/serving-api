@@ -10,6 +10,7 @@ from backend.services.auth_service import (
     get_or_create_apikey,
     rotate_key_by_email,
 )
+from backend.config import get_settings
 from backend.services.address_service import addresses_for_user
 from backend.services.usage_service import usage_for_user
 from backend.services.monitoring_service import (
@@ -233,4 +234,9 @@ async def get_own_addresses(
     if days < 1 or days > 365:
         raise HTTPException(status_code=422, detail="days must be 1..365")
     addresses = addresses_for_user(request.app.state.engine, email, days)
-    return {"days": days, "user": email, "addresses": addresses}
+    return {
+        "days": days,
+        "user": email,
+        "addresses": addresses,
+        "geo_attribution": get_settings().geoip_attribution,
+    }

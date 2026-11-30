@@ -120,6 +120,13 @@ class Settings(BaseSettings):
     #   KNOWN_NETWORKS='{"campus": ["192.0.2.0/24", "2001:db8::/32"]}'
     # The default names only the private (RFC 1918 / IPv6 unique-local)
     # ranges.
+    # Optional country shown next to each address on the same list. Path to
+    # a MaxMind-format (.mmdb) country database on local disk; lookups are
+    # local, so no address is sent anywhere. Empty = no country column data.
+    # GEOIP_ATTRIBUTION is the credit line the database's licence asks for,
+    # shown under the list when set.
+    geoip_db_path: str = ""
+    geoip_attribution: str = ""
     known_networks: dict[str, list[str]] = {
         "internal": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"],
     }

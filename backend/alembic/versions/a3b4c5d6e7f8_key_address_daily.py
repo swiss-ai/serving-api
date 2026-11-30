@@ -10,7 +10,7 @@ user see where their own key has been used from. Keyed by (day, user,
 address) like usage_daily, so it grows with distinct combinations rather
 than requests. IPv6 is stored as a /64 prefix and distinct addresses per
 user per day are capped, both in backend/services/address_service.py, which
-also deletes rows older than 90 days.
+also deletes rows older than a year.
 """
 
 import sqlalchemy as sa

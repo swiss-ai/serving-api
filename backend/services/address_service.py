@@ -17,7 +17,7 @@ What is stored is deliberately coarse and bounded:
 - IPv4 addresses as they are; IPv6 as the /64 prefix (client_address).
 - At most MAX_ADDRESSES_PER_DAY distinct addresses per user per day, the
   rest folded into one "other" row (record_address).
-- Rows are kept for RETENTION_DAYS (90) days, then deleted
+- Rows are kept for RETENTION_DAYS (365) days, then deleted
   (purge_older_than, run from flush at most once a day per process).
 """
 
@@ -43,7 +43,7 @@ logger = logging.getLogger(__name__)
 FLUSH_THRESHOLD = 25
 FLUSH_MAX_AGE_S = 60.0
 
-RETENTION_DAYS = 90
+RETENTION_DAYS = 365
 
 # Distinct addresses kept per user per day; further ones are counted under
 # OTHER_ADDRESS. Far above what one person's devices and jobs produce, low
@@ -257,6 +257,57 @@ def purge_older_than(engine, days: int = RETENTION_DAYS) -> int:
         return result.rowcount or 0
 
 
+_geo_reader = None
+_geo_reader_path = None
+
+
+def _geo_lookup():
+    """The country database reader, opened once, or None when no database is
+    configured or it cannot be opened. Optional by design: without it the
+    page simply shows no country."""
+    global _geo_reader, _geo_reader_path
+    path = get_settings().geoip_db_path
+    if not path:
+        return None
+    if _geo_reader is not None and _geo_reader_path == path:
+        return _geo_reader
+    try:
+        import maxminddb
+
+        _geo_reader = maxminddb.open_database(path)
+        _geo_reader_path = path
+    except Exception:
+        logger.warning("country database %s could not be opened", path, exc_info=True)
+        _geo_reader, _geo_reader_path = None, path
+        return None
+    return _geo_reader
+
+
+def country_code(address: str) -> str:
+    """ISO 3166-1 alpha-2 country of an address in its stored form (an IPv4
+    address or an IPv6 /64 prefix), from the local database at
+    settings.geoip_db_path. "" when unknown, private, or no database is
+    configured. The lookup is local: no address leaves the service."""
+    try:
+        ip = ipaddress.ip_network(address, strict=False).network_address
+    except ValueError:
+        return ""
+    if ip.is_private or ip.is_loopback or ip.is_link_local:
+        return ""
+    reader = _geo_lookup()
+    if reader is None:
+        return ""
+    try:
+        record = reader.get(str(ip)) or {}
+    except Exception:
+        return ""
+    for field in ("country", "registered_country"):
+        code = (record.get(field) or {}).get("iso_code")
+        if isinstance(code, str) and len(code) == 2:
+            return code.upper()
+    return ""
+
+
 def addresses_for_user(engine, owner_email: str, days: int = 30) -> list[dict]:
     """One user's own addresses over the window, most recently seen first.
 
@@ -282,6 +333,7 @@ def addresses_for_user(engine, owner_email: str, days: int = 30) -> list[dict]:
         {
             "address": address,
             "network": network_label(address),
+            "country": country_code(address),
             "requests": int(reqs or 0),
             "first_seen": first.isoformat() if first else None,
             "last_seen": last.isoformat() if last else None,

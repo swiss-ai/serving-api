@@ -230,7 +230,7 @@ def test_purge_removes_only_rows_past_retention(engine):
     me = _email()
     today = date.today()
     with Session(engine) as session:
-        for back in (0, 89, 90, 91, 200):
+        for back in (0, 364, 365, 366, 500):
             session.add(
                 KeyAddressDaily(
                     day=today - timedelta(days=back),
@@ -248,8 +248,8 @@ def test_purge_removes_only_rows_past_retention(engine):
         ).all()
     assert sorted(today - d for d in left) == [
         timedelta(days=0),
-        timedelta(days=89),
-        timedelta(days=90),
+        timedelta(days=364),
+        timedelta(days=365),
     ]
     assert address_service.purge_older_than(engine, days=10) == 2
 
@@ -315,6 +315,7 @@ def test_inference_request_records_the_callers_address(client, signed_in_as):
     assert set(body["addresses"][0]) == {
         "address",
         "network",
+        "country",
         "requests",
         "first_seen",
         "last_seen",
@@ -361,3 +362,55 @@ def test_endpoint_requires_a_valid_token(client, monkeypatch):
         "/v1/profile/addresses", headers={"Authorization": "Bearer bad"}
     )
     assert response.status_code == 401
+
+
+# ---------- country ----------
+
+
+class _FakeReader:
+    def __init__(self, table):
+        self._table = table
+
+    def get(self, ip):
+        return self._table.get(ip)
+
+
+def test_country_code_from_local_database(monkeypatch):
+    reader = _FakeReader(
+        {
+            "9.9.9.9": {"country": {"iso_code": "CH"}},
+            "2620:fe::": {"registered_country": {"iso_code": "de"}},
+            "1.1.1.1": {"country": {}},
+        }
+    )
+    monkeypatch.setattr(address_service, "_geo_lookup", lambda: reader)
+    assert address_service.country_code("9.9.9.9") == "CH"
+    # a stored IPv6 /64 is looked up by its network address
+    assert address_service.country_code("2620:fe::/64") == "DE"
+    assert address_service.country_code("1.1.1.1") == ""
+    assert address_service.country_code("8.8.4.4") == ""  # not in the database
+
+
+def test_country_code_without_a_database_or_for_local_addresses(monkeypatch):
+    monkeypatch.setattr(address_service, "_geo_lookup", lambda: None)
+    assert address_service.country_code("9.9.9.9") == ""
+
+    def must_not_be_called():
+        raise AssertionError("private addresses are never looked up")
+
+    monkeypatch.setattr(address_service, "_geo_lookup", must_not_be_called)
+    assert address_service.country_code("10.1.2.3") == ""
+    assert address_service.country_code("fd00::/64") == ""
+    assert address_service.country_code("other") == ""
+
+
+def test_unreadable_database_is_not_fatal(monkeypatch, tmp_path):
+    from backend.config import get_settings
+
+    monkeypatch.setenv("GEOIP_DB_PATH", str(tmp_path / "missing.mmdb"))
+    get_settings.cache_clear()
+    try:
+        assert address_service.country_code("9.9.9.9") == ""
+    finally:
+        monkeypatch.delenv("GEOIP_DB_PATH")
+        get_settings.cache_clear()

@@ -18,6 +18,21 @@
   let addresses = [];
   let addressesLoading = true;
   let addressesError = null;
+  // Credit line for the country database, when the deployment has one.
+  let geoAttribution = '';
+  // ISO country code -> name in the browser's language, e.g. CH -> Switzerland.
+  const regionNames =
+    typeof Intl !== 'undefined' && Intl.DisplayNames
+      ? new Intl.DisplayNames(undefined, { type: 'region' })
+      : null;
+  function countryName(code) {
+    if (!code) return '–';
+    try {
+      return (regionNames && regionNames.of(code)) || code;
+    } catch {
+      return code;
+    }
+  }
 
   function formatTokens(num) {
     if (num >= 1_000_000) return (num / 1_000_000).toFixed(1) + 'M';
@@ -91,7 +106,10 @@
       if (!res.ok) throw new Error(`Request failed (${res.status})`);
       const data = await res.json();
       // Ignore a reply for a period the user has since switched away from.
-      if (selectedDays === days) addresses = data.addresses || [];
+      if (selectedDays === days) {
+        addresses = data.addresses || [];
+        geoAttribution = data.geo_attribution || '';
+      }
     } catch (e) {
       addressesError =
         e.name === 'AbortError' ? 'Timed out after 20s.' : e.message;
@@ -204,6 +222,7 @@
               <tr class="border-b border-slate-200 dark:border-slate-700 text-left text-slate-500 dark:text-slate-400">
                 <th class="py-2 pr-4">Address</th>
                 <th class="py-2 pr-4">Network</th>
+                <th class="py-2 pr-4">Country</th>
                 <th class="py-2 pr-4 text-right">Requests</th>
                 <th class="py-2 pr-4 text-right">First seen</th>
                 <th class="py-2 text-right">Last seen</th>
@@ -214,6 +233,7 @@
                 <tr class="border-b border-slate-100 dark:border-slate-800">
                   <td class="py-2 pr-4 font-medium text-slate-900 dark:text-white">{a.address}</td>
                   <td class="py-2 pr-4">{a.network || '–'}</td>
+                  <td class="py-2 pr-4">{countryName(a.country)}</td>
                   <td class="py-2 pr-4 text-right tabular-nums">{a.requests.toLocaleString()}</td>
                   <td class="py-2 pr-4 text-right tabular-nums">{formatSeen(a.first_seen)}</td>
                   <td class="py-2 text-right tabular-nums">{formatSeen(a.last_seen)}</td>
@@ -222,6 +242,11 @@
             </tbody>
           </table>
         </div>
+        {#if geoAttribution}
+          <p class="text-xs text-slate-400 dark:text-slate-500">
+            Countries are approximate. {geoAttribution}
+          </p>
+        {/if}
       {/if}
     </div>
   {/if}

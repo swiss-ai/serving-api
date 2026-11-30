@@ -30,3 +30,5 @@ cachetools
 sqlalchemy
 # request.form() for the multipart /v1/audio/* routes.
 python-multipart
+# Reads the optional local country database for the usage page's address list.
+maxminddb
