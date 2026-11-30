@@ -10,6 +10,8 @@ from backend.services.auth_service import (
     get_or_create_apikey,
     rotate_key_by_email,
 )
+from backend.config import get_settings
+from backend.services.address_service import addresses_for_user
 from backend.services.usage_service import usage_for_user
 from backend.services.monitoring_service import (
     TTL_CHOICES,
@@ -213,4 +215,28 @@ async def get_own_usage(
             "completion_tokens": sum(m["completion_tokens"] for m in models),
             "total_tokens": sum(m["total_tokens"] for m in models),
         },
+    }
+
+
+@router.get("/v1/profile/addresses")
+async def get_own_addresses(
+    request: Request,
+    days: int = 30,
+    credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)] = None,
+):
+    """The network addresses the caller's own API key was used from.
+
+    Scoped to the caller by construction, like /v1/profile/usage: the email
+    comes from the caller's own access token, so no other user's addresses
+    are reachable and no admin rights are needed.
+    """
+    email = _email_from_credentials(credentials)
+    if days < 1 or days > 365:
+        raise HTTPException(status_code=422, detail="days must be 1..365")
+    addresses = addresses_for_user(request.app.state.engine, email, days)
+    return {
+        "days": days,
+        "user": email,
+        "addresses": addresses,
+        "geo_attribution": get_settings().geoip_attribution,
     }

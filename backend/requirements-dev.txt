@@ -152,6 +152,10 @@ markupsafe==3.0.4
     # via
     #   -c requirements.txt
     #   mako
+maxminddb==3.3.0
+    # via
+    #   -c requirements.txt
+    #   -r requirements.in
 multidict==7.1.0
     # via
     #   -c requirements.txt
