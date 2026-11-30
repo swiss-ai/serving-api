@@ -1,3 +1,5 @@
+import json
+
 import aiohttp
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
@@ -8,6 +10,7 @@ from backend.middleware.model_id import require_namespaced_model
 from backend.services.authorization_service import ensure_model_access
 from backend.services.llm_service import llm_proxy_audio, response_passthrough
 from backend.services.route_service import resolve_route
+from backend.services.usage_recording import record_response_usage
 
 router = APIRouter()
 
@@ -55,12 +58,29 @@ async def _audio_proxy(request: Request, token: str, operation: str):
         provider_label=route.provider_label,
     )
 
+    engine = request.app.state.engine
     if stream:
+        # Counted as a request; a streamed transcript's token counts are not
+        # parsed out of the event stream.
+        record_response_usage(engine, token, public_model, None)
         return StreamingResponse(
             response_passthrough(response), media_type="text/event-stream"
         )
+    record_response_usage(engine, token, public_model, _json_or_none(response))
     # Verbatim: response_format may be text, srt or vtt, not just JSON.
     return Response(content=response.body, media_type=response.media_type)
+
+
+def _json_or_none(response):
+    """The reply as a dict when it is JSON (where token counts would be),
+    else None: text, SRT and VTT transcripts carry no usage."""
+    if "json" not in (response.media_type or ""):
+        return None
+    try:
+        body = json.loads(response.body)
+    except ValueError:
+        return None
+    return body if isinstance(body, dict) else None
 
 
 @router.post("/v1/audio/transcriptions")

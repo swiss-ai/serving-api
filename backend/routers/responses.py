@@ -6,6 +6,10 @@ from backend.middleware.model_id import require_namespaced_model
 from backend.services.authorization_service import ensure_model_access
 from backend.services.llm_service import llm_proxy_responses, response_generator_raw
 from backend.services.route_service import resolve_route
+from backend.services.usage_recording import (
+    record_response_usage,
+    record_streamed_response_usage,
+)
 
 router = APIRouter()
 
@@ -43,8 +47,14 @@ async def create_response(
         # upstream's un-prefixed model id (rewriting would mean parsing
         # every event; revisit if a client turns out to care).
         return StreamingResponse(
-            response_generator_raw(response),
+            record_streamed_response_usage(
+                response_generator_raw(response),
+                request.app.state.engine,
+                token,
+                public_model,
+            ),
             media_type="text/event-stream",
             headers=response.headers,
         )
+    record_response_usage(request.app.state.engine, token, public_model, response)
     return route.restore_public_id(response.data)

@@ -5,6 +5,7 @@ from backend.middleware.model_id import require_namespaced_model
 from backend.services.authorization_service import ensure_model_access
 from backend.services.llm_service import llm_proxy_embeddings
 from backend.services.route_service import resolve_route
+from backend.services.usage_recording import record_response_usage
 
 router = APIRouter()
 
@@ -42,6 +43,7 @@ async def embeddings(
         provider_label=route.provider_label,
         **data,
     )
+    record_response_usage(request.app.state.engine, token, public_model, response)
     if route.resolved is not None:
         response.model = route.resolved.public_id
     return response

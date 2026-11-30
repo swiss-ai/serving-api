@@ -5,6 +5,7 @@ from backend.middleware.model_id import require_namespaced_model
 from backend.services.authorization_service import ensure_model_access
 from backend.services.llm_service import llm_proxy_rerank, llm_proxy_score
 from backend.services.route_service import resolve_route
+from backend.services.usage_recording import record_response_usage
 
 router = APIRouter()
 
@@ -32,6 +33,7 @@ async def rerank(
         model=data["model"],
         provider_label=route.provider_label,
     )
+    record_response_usage(request.app.state.engine, token, public_model, response)
     return route.restore_public_id(response.data)
 
 
@@ -52,4 +54,5 @@ async def score(
         model=data["model"],
         provider_label=route.provider_label,
     )
+    record_response_usage(request.app.state.engine, token, public_model, response)
     return route.restore_public_id(response.data)
