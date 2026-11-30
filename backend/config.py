@@ -112,6 +112,17 @@ class Settings(BaseSettings):
     # all-models page — the SML column shows what is out there, and every
     # peer that is blank or older would stop being listed.
     min_sml_version: str = ""
+    # Named networks for the "Where your key was used" list on the usage
+    # page: label -> CIDRs. An address inside one of them is shown with that
+    # label so a user can recognise it at a glance. Presentation only, never
+    # access control. Set KNOWN_NETWORKS to a JSON object to name a
+    # deployment's own networks, e.g.
+    #   KNOWN_NETWORKS='{"campus": ["192.0.2.0/24", "2001:db8::/32"]}'
+    # The default names only the private (RFC 1918 / IPv6 unique-local)
+    # ranges.
+    known_networks: dict[str, list[str]] = {
+        "internal": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"],
+    }
     langfuse_host: str = ""
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""

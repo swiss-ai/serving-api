@@ -106,6 +106,31 @@ class UsageDaily(SQLModel, table=True):
     updated_at: NaiveDatetime = Field(default_factory=datetime.now)
 
 
+class KeyAddressDaily(SQLModel, table=True):
+    """Network addresses a user's API key was used from, aggregated by day.
+
+    Backs the "Where your key was used" section of the usage page, an
+    account-activity view like a list of recent sign-in locations. Same
+    shape as UsageDaily: rows scale with distinct (day, user, address)
+    combinations rather than requests. IPv6 addresses are stored as their
+    /64 prefix and the number of distinct addresses per user per day is
+    capped (see backend.services.address_service), so one user cannot grow
+    the table without bound. Rows are kept for 90 days.
+    """
+
+    __tablename__ = "key_address_daily"
+    # Mirrors migration a3b4c5d6e7f8; test_schema_drift keeps them in sync.
+    __table_args__ = (Index("ix_key_address_daily_owner_day", "owner_email", "day"),)
+
+    day: date = Field(primary_key=True)
+    owner_email: str = Field(primary_key=True)
+    # An IPv4 address, an IPv6 /64 prefix, or "other" past the daily cap.
+    address: str = Field(primary_key=True)
+    requests: int = Field(default=0, sa_type=BigInteger)
+    first_seen: NaiveDatetime = Field(default_factory=datetime.now)
+    last_seen: NaiveDatetime = Field(default_factory=datetime.now)
+
+
 class ModelAccessOverride(SQLModel, table=True):
     """A model's access policy after someone changed it post-launch.
 
