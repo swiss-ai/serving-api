@@ -2,6 +2,7 @@
 import { getActiveSession } from '@lib/activeSession';
 import PageLayout from "@layouts/PageLayout.astro";
 import Container from "@components/Container.astro";
+import KeyAddresses from "@components/KeyAddresses.svelte";
 import { SITE } from "@consts";
 import { SignIn } from 'auth-astro/components';
 
@@ -49,6 +50,21 @@ const apiUrl = process.env.VITE_API_URL || import.meta.env.VITE_API_URL || 'http
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- Where the key was used: the most recent addresses, right under the
+           security notice so everyone sees them. The full list is on /usage.
+           The token is the caller's own, as already used by this page's
+           script below. -->
+      <div class="animate card p-8">
+        <KeyAddresses
+          client:load
+          accessToken={session.accessToken}
+          days={30}
+          limit={5}
+          moreHref="/usage"
+          linkToKeyPage={false}
+        />
       </div>
 
       <div class="animate card p-8 bg-gradient-to-br from-red-50 to-red-100 dark:from-red-900/20 dark:to-red-800/20 border-red-200 dark:border-red-800">
