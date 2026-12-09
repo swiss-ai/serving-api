@@ -1,0 +1,153 @@
+import asyncio
+import json
+from unittest.mock import patch
+
+import aiohttp
+import pytest
+
+from backend.services import request_timeout
+from backend.services.llm_service import response_generator
+from backend.services.request_timeout import upstream_headers
+
+
+def _settings(keys: str = "eval-key, other-eval-key", maximum: int = 3600):
+    class _S:
+        request_timeout_api_keys = keys
+        request_timeout_max_seconds = maximum
+
+    return patch.object(request_timeout, "get_settings", return_value=_S())
+
+
+def _headers(requested, token="eval-key", stream=True, passthrough=False):
+    return upstream_headers(requested, token, stream=stream, passthrough=passthrough)
+
+
+def test_listed_key_streamed_request_forwards_the_header():
+    with _settings():
+        assert _headers("1800") == {"X-Request-Timeout": "1800"}
+        assert _headers(" 1800 ", token="other-eval-key") == {
+            "X-Request-Timeout": "1800"
+        }
+
+
+def test_value_above_the_maximum_is_lowered_to_it():
+    with _settings(maximum=3600):
+        assert _headers("86400") == {"X-Request-Timeout": "3600"}
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"token": "someone-else"},  # key not listed
+        {"stream": False},  # non-streamed keeps the 10 min limit
+        {"passthrough": True},  # external providers don't read it
+    ],
+)
+def test_header_dropped_unless_all_conditions_hold(kwargs):
+    with _settings():
+        assert _headers("1800", **kwargs) == {}
+
+
+@pytest.mark.parametrize("requested", [None, "", "abc", "1.5", "0", "-60"])
+def test_header_dropped_for_missing_or_invalid_values(requested):
+    with _settings():
+        assert _headers(requested) == {}
+
+
+def test_no_listed_keys_means_nobody_may_use_it():
+    with _settings(keys=""):
+        assert _headers("1800") == {}
+
+
+# --- a stream the upstream cut short ---------------------------------------
+
+
+async def _aiter(lines, exc=None):
+    for line in lines:
+        yield line
+    if exc is not None:
+        raise exc
+
+
+def _events(lines, exc=None):
+    async def run():
+        return [chunk async for chunk in response_generator(_aiter(lines, exc))]
+
+    return [
+        chunk[len("data: ") :].strip() for chunk in asyncio.run(run()) if chunk.strip()
+    ]
+
+
+def test_finished_stream_is_left_alone():
+    events = _events(
+        [
+            b'data: {"id": "c1", "object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {"content": "hi"}}]}',
+            b'data: {"id": "c1", "object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}',
+            b"data: [DONE]",
+        ]
+    )
+    assert events[-1] == "[DONE]"
+    assert len(events) == 3
+
+
+def test_closed_without_done_gets_finish_reason_then_error():
+    """OpenTela ends a stream at its time limit with a clean close: no
+    [DONE], no finish_reason. The client must learn the reply is cut."""
+    events = _events(
+        [
+            b'data: {"id": "c1", "object": "chat.completion.chunk", "model": "m", "choices": [{"index": 0, "delta": {"content": "partial"}}]}',
+        ]
+    )
+    assert "[DONE]" not in events
+    finish = json.loads(events[-2])
+    assert finish["id"] == "c1" and finish["model"] == "m"
+    assert finish["choices"] == [{"index": 0, "delta": {}, "finish_reason": "error"}]
+    error = json.loads(events[-1])["error"]
+    assert error["code"] == "stream_incomplete"
+    assert "ended before the reply finished" in error["message"]
+
+
+def test_completions_stream_cut_uses_text_choices():
+    events = _events(
+        [
+            b'data: {"id": "t1", "object": "text_completion", "choices": [{"index": 0, "text": "par"}, {"index": 1, "text": "x", "finish_reason": "length"}]}',
+        ]
+    )
+    finish = json.loads(events[-2])
+    # only the unfinished choice is closed
+    assert finish["choices"] == [{"index": 0, "text": "", "finish_reason": "error"}]
+
+
+def test_broken_stream_is_reported_too():
+    """A stall (sock_read) or a broken connection used to abort the response
+    without a word; now the client gets the same ending."""
+    events = _events(
+        [b'data: {"choices": [{"index": 0, "delta": {"content": "par"}}]}'],
+        exc=aiohttp.ClientPayloadError("Response payload is not completed"),
+    )
+    error = json.loads(events[-1])["error"]
+    assert "ClientPayloadError" in error["message"]
+    assert json.loads(events[-2])["choices"][0]["finish_reason"] == "error"
+
+
+def test_upstream_error_event_is_not_doubled():
+    events = _events(
+        [
+            b'data: {"choices": [{"index": 0, "delta": {"content": "par"}}]}',
+            b'data: {"error": {"message": "boom"}}',
+        ]
+    )
+    assert json.loads(events[-1])["choices"][0]["finish_reason"] == "error"
+    assert (
+        sum("error" in json.loads(e) and "choices" not in json.loads(e) for e in events)
+        == 1
+    )
+
+
+def test_all_choices_finished_but_no_done_is_left_alone():
+    events = _events(
+        [
+            b'data: {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}',
+        ]
+    )
+    assert len(events) == 1

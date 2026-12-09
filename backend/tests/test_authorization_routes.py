@@ -520,7 +520,9 @@ def test_chat_completions_authorized_user_passes_the_gate(client, monkeypatch):
         authorization_service, "_fetch_dnt", AsyncMock(return_value=dnt)
     )
 
-    async def fake_proxy(*, endpoint, api_key, request, provider_label=None):
+    async def fake_proxy(
+        *, endpoint, api_key, request, provider_label=None, headers_extra=None
+    ):
         return types.SimpleNamespace(ok=True)
 
     monkeypatch.setattr(completions_router, "llm_proxy", fake_proxy)

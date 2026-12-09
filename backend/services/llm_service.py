@@ -1,3 +1,4 @@
+import asyncio
 import json
 import aiohttp
 from typing import Dict, Union
@@ -12,6 +13,66 @@ from backend.services.metrics_service import metrics_collector
 import time
 
 active_requests = 0
+
+
+# finish_reason of a choice the upstream left unfinished. Not "stop" or
+# "length": clients must not score a cut-off reply as a complete one.
+CUT_FINISH_REASON = "error"
+
+
+class _StreamEnding:
+    """Notes how an upstream stream went, to end a cut one properly.
+
+    An upstream can close a stream early without saying so: OpenTela ends a
+    streamed request at its time limit (15 min, or X-Request-Timeout) with
+    a normal close, no ``[DONE]`` and no ``finish_reason``. Some clients
+    score whatever arrived as a complete reply. So when a stream ends, or
+    breaks, before ``[DONE]`` with a choice still unfinished, the client
+    gets a final chunk giving those choices ``finish_reason: "error"``,
+    then an error event, and no ``[DONE]``.
+    """
+
+    def __init__(self):
+        self.done = False
+        self.failed = None
+        self.upstream_error = False
+        self.meta = {}
+        self.choices = {}  # index -> finish_reason (None while unfinished)
+
+    def saw(self, data: dict) -> None:
+        if data.get("error") or data.get("object") == "error":
+            self.upstream_error = True
+        for key in ("id", "object", "created", "model"):
+            if data.get(key) is not None:
+                self.meta[key] = data[key]
+        for choice in data.get("choices") or []:
+            index = choice.get("index", 0)
+            reason = choice.get("finish_reason")
+            if reason or index not in self.choices:
+                self.choices[index] = reason
+
+    def closing_events(self) -> list:
+        unfinished = [i for i, reason in sorted(self.choices.items()) if not reason]
+        if self.done or (self.choices and not unfinished):
+            return []
+        events = []
+        is_text = str(self.meta.get("object", "")).startswith("text_completion")
+        choices = [
+            {"index": i, "text": "", "finish_reason": CUT_FINISH_REASON}
+            if is_text
+            else {"index": i, "delta": {}, "finish_reason": CUT_FINISH_REASON}
+            for i in (unfinished or [0])
+        ]
+        events.append(f"data: {json.dumps({**self.meta, 'choices': choices})}\n\n")
+        if not self.upstream_error:
+            reason = self.failed or "the upstream closed the stream"
+            error = {
+                "message": f"The response stream ended before the reply finished ({reason}).",
+                "type": "upstream_error",
+                "code": "stream_incomplete",
+            }
+            events.append(f"data: {json.dumps({'error': error})}\n\n")
+        return events
 
 
 async def response_generator(
@@ -34,57 +95,68 @@ async def response_generator(
         node_id = metrics_ctx.get("node_id")
         dnt_endpoint = metrics_ctx.get("dnt_endpoint")
 
+    ending = _StreamEnding()
     try:
-        async for line in response:
-            line = line.strip()
-            if not line:
-                continue
-            if line.startswith(b"data: "):
+        try:
+            async for line in response:
+                line = line.strip()
+                if not line:
+                    continue
+                if not line.startswith(b"data: "):
+                    continue
                 data_str = line[6:].decode("utf-8")
                 if data_str == "[DONE]":
+                    ending.done = True
                     yield "data: [DONE]\n\n"
                     continue
                 try:
                     data = json.loads(data_str)
-                    # Passthrough models are namespaced on our side; the
-                    # upstream reports its own id, so restore the public
-                    # (prefixed) one the client actually requested.
-                    if model_override is not None and "model" in data:
-                        data["model"] = model_override
-                    if "choices" in data and len(data["choices"]) > 0:
-                        choice = data["choices"][0]
-                        if "delta" in choice and "content" in choice["delta"]:
-                            original_content = choice["delta"]["content"]
-                            if original_content:
-                                if (
-                                    not has_started_content
-                                    and original_content.strip() != ""
-                                ):
-                                    if not first_token_time:
-                                        first_token_time = time.time()
-                                    has_started_content = True
-                                accumulated_content.append(original_content)
-
-                        elif "text" in choice:
-                            original_content = choice["text"]
-                            if original_content:
-                                if (
-                                    not has_started_content
-                                    and original_content.strip() != ""
-                                ):
-                                    if not first_token_time:
-                                        first_token_time = time.time()
-                                    has_started_content = True
-                                accumulated_content.append(original_content)
-
-                    if data.get("usage", None) is not None:
-                        last_usage = data["usage"]
-                        if "completion_tokens" in data["usage"]:
-                            token_count = data["usage"]["completion_tokens"]
-
-                    yield f"data: {json.dumps(data)}\n\n"
                 except json.JSONDecodeError:
                     continue
+                # Passthrough models are namespaced on our side; the
+                # upstream reports its own id, so restore the public
+                # (prefixed) one the client actually requested.
+                if model_override is not None and "model" in data:
+                    data["model"] = model_override
+                ending.saw(data)
+                if "choices" in data and len(data["choices"]) > 0:
+                    choice = data["choices"][0]
+                    if "delta" in choice and "content" in choice["delta"]:
+                        original_content = choice["delta"]["content"]
+                        if original_content:
+                            if (
+                                not has_started_content
+                                and original_content.strip() != ""
+                            ):
+                                if not first_token_time:
+                                    first_token_time = time.time()
+                                has_started_content = True
+                            accumulated_content.append(original_content)
+
+                    elif "text" in choice:
+                        original_content = choice["text"]
+                        if original_content:
+                            if (
+                                not has_started_content
+                                and original_content.strip() != ""
+                            ):
+                                if not first_token_time:
+                                    first_token_time = time.time()
+                                has_started_content = True
+                            accumulated_content.append(original_content)
+
+                if data.get("usage", None) is not None:
+                    last_usage = data["usage"]
+                    if "completion_tokens" in data["usage"]:
+                        token_count = data["usage"]["completion_tokens"]
+
+                yield f"data: {json.dumps(data)}\n\n"
+        except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            ending.failed = (
+                f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+            )
+        for chunk in ending.closing_events():
+            yield chunk
     finally:
         if trace_ctx:
             # Langfuse trace for the finished (or aborted) stream — reuses the
@@ -369,13 +441,17 @@ async def _shared_proxy_handler(
 
 
 async def llm_proxy(
-    endpoint, api_key, request: LLMRequest, provider_label: str = None
+    endpoint,
+    api_key,
+    request: LLMRequest,
+    provider_label: str = None,
+    headers_extra: Dict = None,
 ) -> ModelResponse:
     return await _shared_proxy_handler(
         endpoint=endpoint,
         api_key=api_key,
         payload=request.to_payload(),
-        headers_extra={},
+        headers_extra=headers_extra or {},
         stream=request.stream,
         full_url=endpoint.rstrip("/") + "/chat/completions",
         model=request.model,
@@ -384,13 +460,17 @@ async def llm_proxy(
 
 
 async def llm_proxy_completions(
-    endpoint, api_key, request: LLMCompletionsRequest, provider_label: str = None
+    endpoint,
+    api_key,
+    request: LLMCompletionsRequest,
+    provider_label: str = None,
+    headers_extra: Dict = None,
 ) -> ModelResponse:
     return await _shared_proxy_handler(
         endpoint=endpoint,
         api_key=api_key,
         payload=request.to_payload(),
-        headers_extra={},
+        headers_extra=headers_extra or {},
         stream=request.stream,
         full_url=endpoint.rstrip("/") + "/completions",
         model=request.model,
