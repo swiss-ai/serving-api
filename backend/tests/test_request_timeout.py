@@ -7,7 +7,7 @@ import pytest
 
 from backend.services import request_timeout
 from backend.services.llm_service import response_generator
-from backend.services.request_timeout import upstream_headers
+from backend.services.request_timeout import ALL_KEYS, upstream_headers
 
 
 def _settings(keys: str = "eval-key, other-eval-key", maximum: int = 3600):
@@ -57,6 +57,21 @@ def test_header_dropped_for_missing_or_invalid_values(requested):
 def test_no_listed_keys_means_nobody_may_use_it():
     with _settings(keys=""):
         assert _headers("1800") == {}
+
+
+def test_star_allows_every_key():
+    with _settings(keys="*"):
+        assert _headers("1800", token="any-key") == {"X-Request-Timeout": "1800"}
+        # The other rules still apply.
+        assert _headers("1800", token="any-key", stream=False) == {}
+        assert _headers("1800", token="any-key", passthrough=True) == {}
+        assert _headers("7200", token="any-key") == {"X-Request-Timeout": "3600"}
+
+
+def test_every_key_is_allowed_by_default():
+    from backend.config import Settings
+
+    assert Settings.model_fields["request_timeout_api_keys"].default == ALL_KEYS
 
 
 # --- a stream the upstream cut short ---------------------------------------

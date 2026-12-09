@@ -98,11 +98,12 @@ class Settings(BaseSettings):
     upstream_stream_stall_seconds: int = 300
     # X-Request-Timeout: <seconds> lets a client ask OpenTela to keep a
     # streamed request open past its 15 min default (evals with long
-    # replies). Honoured only for these comma-separated API keys, only on
-    # streamed requests to OpenTela, and capped at the maximum; for any
-    # other request the header is dropped. Non-streamed requests keep
-    # OpenTela's 10 min limit. See backend/services/request_timeout.py.
-    request_timeout_api_keys: str = ""
+    # replies). Honoured for the comma-separated API keys listed here ("*",
+    # the default, means every key; empty means none), only on streamed
+    # requests to OpenTela, and capped at the maximum; for any other request
+    # the header is dropped. Non-streamed requests keep OpenTela's 10 min
+    # limit. See backend/services/request_timeout.py.
+    request_timeout_api_keys: str = "*"
     request_timeout_max_seconds: int = 3600
     # /v1/models* advertises only OpenTela ids under the platform
     # namespace, i.e. SwissAI-Research/<hf_org>/<hf_model>. User launches
