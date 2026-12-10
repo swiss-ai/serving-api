@@ -146,25 +146,43 @@ def grants_access(auth_value: str, email: str | None) -> bool:
     return email.strip().lower() in policy
 
 
+# Per head, the last table it returned and until when it may stand in for a
+# failed fetch (several heads only; see _fetch_dnt).
+_last_head_tables: dict[str, tuple[float, dict]] = {}
+
+
 async def _fetch_dnt() -> dict | None:
     """Fetch the DNT table (file in fixture mode, HTTP otherwise). Returns
     None on any failure so the caller can decide between stale cache and
     fail-open.
 
     With several OpenTela heads their tables are fetched concurrently and
-    merged. A head that fails is logged and left out, so the other heads'
-    policies stay enforced; None only when every head failed."""
+    merged. A head that fails contributes the table it last returned (kept
+    in this process for _STALE_TTL_SECONDS), so its models' policies stay
+    enforced while it is unreachable, and the other heads' policies stay
+    current. Dropping it instead would make its restricted models unknown
+    to the gate, which allows them. None only when every head failed."""
     endpoints = dnt_endpoints(get_settings())
     if len(endpoints) == 1:
         return await fetch_dnt_table(endpoints[0])
     tables = await asyncio.gather(*(fetch_dnt_table(e) for e in endpoints))
     if all(table is None for table in tables):
         return None
+    now = time.monotonic()
     merged: dict = {}
     for endpoint, table in zip(endpoints, tables):
-        if table is None:
-            logger.warning("DNT fetch failed for %s; using the other heads", endpoint)
-            continue
+        if table is not None:
+            _last_head_tables[endpoint] = (now + _STALE_TTL_SECONDS, table)
+        else:
+            until, table = _last_head_tables.get(endpoint, (0.0, None))
+            if table is None or now >= until:
+                logger.warning(
+                    "DNT fetch failed for %s and no recent table is held; "
+                    "its models are unknown to the gate until it answers",
+                    endpoint,
+                )
+                continue
+            logger.warning("DNT fetch failed for %s; using its last table", endpoint)
         for key, node_info in table.items():
             # Peer ids are per head; keep both if two heads reuse one.
             merged[f"{endpoint}{key}" if key in merged else key] = node_info
