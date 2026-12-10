@@ -5,9 +5,15 @@ from unittest.mock import patch
 import aiohttp
 import pytest
 
+from backend.config import get_settings
+
 from backend.services import request_timeout
-from backend.services.llm_service import response_generator
-from backend.services.request_timeout import ALL_KEYS, upstream_headers
+from backend.services.llm_service import _upstream_timeout, response_generator
+from backend.services.request_timeout import (
+    ALL_KEYS,
+    allowed_seconds,
+    upstream_headers,
+)
 
 
 def _settings(keys: str = "eval-key, other-eval-key", maximum: int = 3600):
@@ -18,60 +24,74 @@ def _settings(keys: str = "eval-key, other-eval-key", maximum: int = 3600):
     return patch.object(request_timeout, "get_settings", return_value=_S())
 
 
-def _headers(requested, token="eval-key", stream=True, passthrough=False):
-    return upstream_headers(requested, token, stream=stream, passthrough=passthrough)
-
-
-def test_listed_key_streamed_request_forwards_the_header():
+def test_listed_key_gets_the_time_it_asked_for():
     with _settings():
-        assert _headers("1800") == {"X-Request-Timeout": "1800"}
-        assert _headers(" 1800 ", token="other-eval-key") == {
-            "X-Request-Timeout": "1800"
-        }
+        assert allowed_seconds("1800", "eval-key") == 1800
+        assert allowed_seconds(" 1800 ", "other-eval-key") == 1800
 
 
 def test_value_above_the_maximum_is_lowered_to_it():
     with _settings(maximum=3600):
-        assert _headers("86400") == {"X-Request-Timeout": "3600"}
+        assert allowed_seconds("86400", "eval-key") == 3600
 
 
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"token": "someone-else"},  # key not listed
-        {"stream": False},  # non-streamed keeps the 10 min limit
-        {"passthrough": True},  # external providers don't read it
-    ],
-)
-def test_header_dropped_unless_all_conditions_hold(kwargs):
+def test_key_not_listed_keeps_the_defaults():
     with _settings():
-        assert _headers("1800", **kwargs) == {}
+        assert allowed_seconds("1800", "someone-else") is None
 
 
 @pytest.mark.parametrize("requested", [None, "", "abc", "1.5", "0", "-60"])
-def test_header_dropped_for_missing_or_invalid_values(requested):
+def test_missing_or_invalid_value_keeps_the_defaults(requested):
     with _settings():
-        assert _headers(requested) == {}
+        assert allowed_seconds(requested, "eval-key") is None
 
 
 def test_no_listed_keys_means_nobody_may_use_it():
     with _settings(keys=""):
-        assert _headers("1800") == {}
+        assert allowed_seconds("1800", "eval-key") is None
 
 
 def test_star_allows_every_key():
     with _settings(keys="*"):
-        assert _headers("1800", token="any-key") == {"X-Request-Timeout": "1800"}
-        # The other rules still apply.
-        assert _headers("1800", token="any-key", stream=False) == {}
-        assert _headers("1800", token="any-key", passthrough=True) == {}
-        assert _headers("7200", token="any-key") == {"X-Request-Timeout": "3600"}
+        assert allowed_seconds("1800", "any-key") == 1800
+        # The maximum still applies.
+        assert allowed_seconds("7200", "any-key") == 3600
 
 
-def test_every_key_is_allowed_by_default():
+def test_defaults_allow_every_key_up_to_a_day():
     from backend.config import Settings
 
     assert Settings.model_fields["request_timeout_api_keys"].default == ALL_KEYS
+    assert Settings.model_fields["request_timeout_max_seconds"].default == 86400
+
+
+def test_header_goes_to_opentela_but_not_to_a_passthrough_provider():
+    assert upstream_headers(1800, passthrough=False) == {"X-Request-Timeout": "1800"}
+    assert upstream_headers(1800, passthrough=True) == {}
+    assert upstream_headers(None, passthrough=False) == {}
+
+
+# --- our own limits on the upstream call ------------------------------------
+
+
+def test_without_the_header_the_default_limits_apply():
+    settings = get_settings()
+    stream = _upstream_timeout(stream=True)
+    assert stream.total is None
+    assert stream.sock_read == settings.upstream_stream_stall_seconds
+    assert _upstream_timeout(stream=False).total == settings.upstream_timeout_seconds
+
+
+def test_streamed_request_may_stay_silent_for_the_time_asked_for():
+    """A busy model sends nothing until it starts the reply: the stall
+    limit must not cut a request the client is willing to wait for."""
+    timeout = _upstream_timeout(stream=True, requested_seconds=7200)
+    assert timeout.sock_read == 7200
+    assert timeout.total is None
+
+
+def test_non_streamed_request_gets_the_time_asked_for():
+    assert _upstream_timeout(stream=False, requested_seconds=7200).total == 7200
 
 
 # --- a stream the upstream cut short ---------------------------------------

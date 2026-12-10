@@ -17,7 +17,7 @@ from backend.services.llm_service import (
     response_generator,
 )
 from backend.services.request_timeout import HEADER as REQUEST_TIMEOUT_HEADER
-from backend.services.request_timeout import upstream_headers
+from backend.services.request_timeout import allowed_seconds, upstream_headers
 from backend.services.route_service import resolve_route
 from backend.models.protocols import LLMRequest, LLMCompletionsRequest
 
@@ -123,17 +123,18 @@ async def chat_completion(
             app_title=app_title,
         )
     proxy_started = time.monotonic()
+    timeout_seconds = allowed_seconds(
+        request.headers.get(REQUEST_TIMEOUT_HEADER), token
+    )
     response = await llm_proxy(
         endpoint=route.endpoint,
         api_key=route.api_key,
         request=llm_request,
         provider_label=route.provider_label,
         headers_extra=upstream_headers(
-            request.headers.get(REQUEST_TIMEOUT_HEADER),
-            token,
-            stream=llm_request.stream,
-            passthrough=route.is_passthrough,
+            timeout_seconds, passthrough=route.is_passthrough
         ),
+        timeout_seconds=timeout_seconds,
     )
     if not data["stream"]:
         record_if_monitored(
@@ -227,17 +228,18 @@ async def completion(
             app_title=app_title,
         )
     proxy_started = time.monotonic()
+    timeout_seconds = allowed_seconds(
+        request.headers.get(REQUEST_TIMEOUT_HEADER), token
+    )
     response = await llm_proxy_completions(
         endpoint=route.endpoint,
         api_key=route.api_key,
         request=llm_request,
         provider_label=route.provider_label,
         headers_extra=upstream_headers(
-            request.headers.get(REQUEST_TIMEOUT_HEADER),
-            token,
-            stream=llm_request.stream,
-            passthrough=route.is_passthrough,
+            timeout_seconds, passthrough=route.is_passthrough
         ),
+        timeout_seconds=timeout_seconds,
     )
     if not data["stream"]:
         record_if_monitored(

@@ -318,7 +318,9 @@ class BinaryResponse:
         self.headers = headers or {}
 
 
-def _upstream_timeout(stream: bool) -> aiohttp.ClientTimeout:
+def _upstream_timeout(
+    stream: bool, requested_seconds: int = None
+) -> aiohttp.ClientTimeout:
     """Timeout for one upstream inference call.
 
     Must be passed explicitly: aiohttp's default is ``total=300``, and
@@ -331,16 +333,22 @@ def _upstream_timeout(stream: bool) -> aiohttp.ClientTimeout:
     answer is long. Non-streaming can't use that signal: nothing comes back
     until the completion is finished, so one long silence is the expected
     shape and an overall cap is all that's left.
+
+    ``requested_seconds`` is what the client asked for with
+    X-Request-Timeout (backend.services.request_timeout). It replaces the
+    default of either limit: a busy model can stay silent for a long time
+    before its first chunk, and the client has said how long it will wait.
     """
     settings = get_settings()
     if stream:
         return aiohttp.ClientTimeout(
             total=None,
             sock_connect=30,
-            sock_read=settings.upstream_stream_stall_seconds,
+            sock_read=requested_seconds or settings.upstream_stream_stall_seconds,
         )
     return aiohttp.ClientTimeout(
-        total=settings.upstream_timeout_seconds, sock_connect=30
+        total=requested_seconds or settings.upstream_timeout_seconds,
+        sock_connect=30,
     )
 
 
@@ -418,10 +426,12 @@ async def _shared_proxy_handler(
     raw_response: bool = False,
     provider_label: str = None,
     form: aiohttp.FormData = None,
+    timeout_seconds: int = None,
 ) -> Union[ModelResponse, StreamWrapper, RawResponse, BinaryResponse]:
     """``form`` sends a multipart body instead of the JSON ``payload`` and
     returns the upstream body untouched as a BinaryResponse (or a raw
-    stream)."""
+    stream). ``timeout_seconds`` is the caller's X-Request-Timeout, if it
+    was allowed one (see _upstream_timeout)."""
     global active_requests
     active_requests += 1
     start_time = time.time()
@@ -432,7 +442,7 @@ async def _shared_proxy_handler(
         headers["Content-Type"] = "application/json"
     headers.update(headers_extra)
 
-    session = aiohttp.ClientSession(timeout=_upstream_timeout(stream))
+    session = aiohttp.ClientSession(timeout=_upstream_timeout(stream, timeout_seconds))
     try:
         resp = await _execute_http_request(
             session=session,
@@ -505,6 +515,7 @@ async def llm_proxy(
     request: LLMRequest,
     provider_label: str = None,
     headers_extra: Dict = None,
+    timeout_seconds: int = None,
 ) -> ModelResponse:
     return await _shared_proxy_handler(
         endpoint=endpoint,
@@ -515,6 +526,7 @@ async def llm_proxy(
         full_url=endpoint.rstrip("/") + "/chat/completions",
         model=request.model,
         provider_label=provider_label,
+        timeout_seconds=timeout_seconds,
     )
 
 
@@ -524,6 +536,7 @@ async def llm_proxy_completions(
     request: LLMCompletionsRequest,
     provider_label: str = None,
     headers_extra: Dict = None,
+    timeout_seconds: int = None,
 ) -> ModelResponse:
     return await _shared_proxy_handler(
         endpoint=endpoint,
@@ -534,6 +547,7 @@ async def llm_proxy_completions(
         full_url=endpoint.rstrip("/") + "/completions",
         model=request.model,
         provider_label=provider_label,
+        timeout_seconds=timeout_seconds,
     )
 
 
