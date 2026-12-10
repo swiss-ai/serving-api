@@ -56,6 +56,13 @@ On EPFL RCP, `response_format` can be `json` or `verbose_json`.
 - **CSCS L1 and EPFL RCP:** we send your request to the same path on the provider, so `/v1/rerank` goes to `/v1/rerank`. We replace your API key with the provider's key and remove the prefix from the model id. These requests are rate limited.
 - **Slurm (OpenTela):** we send your request to the vLLM server running the model, with your own API key. The model id stays the same. `/v1/tokenize`, `/v1/detokenize`, `/v1/classify`, `/v1/score` and `/v1/rerank` go to the vLLM paths without `/v1`.
 
+## How long we wait for a reply
+
+- **Not streamed:** up to 5 minutes for the whole reply.
+- **Streamed:** up to 5 minutes for the first chunk and between two chunks. A stream that keeps sending has no overall limit.
+
+If your replies take longer than 5 minutes, stream them (`"stream": true`).
+
 ## When a stream is cut short
 
 If a streamed reply from `/v1/chat/completions` or `/v1/completions` ends before the model finished, for example because a time limit was reached or the connection broke, the stream does not end with `data: [DONE]`. Instead it ends with:

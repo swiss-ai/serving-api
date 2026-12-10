@@ -1,49 +1,44 @@
-"""X-Request-Timeout: a longer time limit for a streamed request.
+"""X-Request-Timeout: how long a client is willing to wait for a reply.
 
-OpenTela ends a streamed request after 15 minutes. Evals with long replies
-need more, so a client may send ``X-Request-Timeout: <seconds>``. It is
-forwarded to OpenTela only when all of these hold; otherwise it is dropped
-and OpenTela's defaults apply:
+A model that is busy can take a long time to start answering, and a long
+reply takes a long time to finish. A client that would rather wait than
+fail, such as an eval run, sends ``X-Request-Timeout: <seconds>``. The
+value replaces our own limits on the upstream call
+(backend.services.llm_service._upstream_timeout):
 
-- the caller's API key is allowed by REQUEST_TIMEOUT_API_KEYS: "*" (the
-  default) allows every key, a comma-separated list only those keys, and
-  an empty value none,
-- the request is streamed (non-streamed requests keep the 10 min limit),
-- it goes to OpenTela, not a passthrough provider,
-- the value is a positive whole number of seconds.
+- not streamed: the time allowed for the whole reply,
+- streamed: the time allowed between two chunks, so also the wait for the
+  first one. A stream that keeps sending has no overall limit.
 
-A value above REQUEST_TIMEOUT_MAX_SECONDS is lowered to it.
+It is also passed on to OpenTela, which may have a limit of its own to
+raise. Passthrough providers don't read it, so it is not sent to them.
+
+Any API key may send it; it is not in the user documentation. A value that
+is not a positive whole number of seconds is ignored and the default
+limits apply. A value above REQUEST_TIMEOUT_MAX_SECONDS is lowered to it.
 """
 
 from backend.config import get_settings
 
 HEADER = "X-Request-Timeout"
-ALL_KEYS = "*"
 
 
-def _allowed_keys() -> set[str]:
-    return {
-        k.strip()
-        for k in get_settings().request_timeout_api_keys.split(",")
-        if k.strip()
-    }
-
-
-def upstream_headers(
-    requested: str | None, token: str, stream: bool, passthrough: bool
-) -> dict[str, str]:
-    """The header to send upstream for a request that carried ``requested``
-    as its X-Request-Timeout, or nothing."""
-    if not requested or not stream or passthrough:
-        return {}
-    allowed = _allowed_keys()
-    if ALL_KEYS not in allowed and token not in allowed:
-        return {}
+def allowed_seconds(requested: str | None) -> int | None:
+    """The time limit to apply for a request that carried ``requested`` as
+    its X-Request-Timeout, or None to keep the defaults."""
+    if not requested:
+        return None
     try:
         seconds = int(requested.strip())
     except ValueError:
-        return {}
+        return None
     if seconds <= 0:
+        return None
+    return min(seconds, get_settings().request_timeout_max_seconds)
+
+
+def upstream_headers(seconds: int | None, passthrough: bool) -> dict[str, str]:
+    """The header to send upstream for a request allowed ``seconds``."""
+    if seconds is None or passthrough:
         return {}
-    seconds = min(seconds, get_settings().request_timeout_max_seconds)
     return {HEADER: str(seconds)}

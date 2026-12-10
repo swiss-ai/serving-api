@@ -85,26 +85,26 @@ class Settings(BaseSettings):
     # limit would throttle the whole chat. In k8s, source it from the
     # Open WebUI secret so it always matches the key chat actually uses.
     chat_api_keys: str = ""
-    # Upstream inference timeouts. aiohttp's default is total=300s, which
-    # silently caps every generation at 5 minutes — long-output work (eval
-    # suites with a big max_gen_toks, reasoning traces) dies mid-flight.
+    # Upstream inference timeouts, always set explicitly (aiohttp's own
+    # default, total=300s, would also cap streamed replies).
     # Non-streaming replies send nothing until the whole completion is
-    # ready, so the only safe bound there is an overall cap.
-    upstream_timeout_seconds: int = 3600
+    # ready, so the only bound there is an overall cap: 5 minutes, enough
+    # for interactive use. A caller that needs longer (eval suites with a
+    # big max_gen_toks, reasoning traces) streams the reply or asks for
+    # more with X-Request-Timeout (below).
+    upstream_timeout_seconds: int = 300
     # Streaming replies arrive as a steady chunk flow, so silence — not
     # elapsed time — is what distinguishes a wedged upstream from a slow
     # one. Bounding the gap instead of the total lets a long generation run
     # to completion while still reaping dead connections.
     upstream_stream_stall_seconds: int = 300
-    # X-Request-Timeout: <seconds> lets a client ask OpenTela to keep a
-    # streamed request open past its 15 min default (evals with long
-    # replies). Honoured for the comma-separated API keys listed here ("*",
-    # the default, means every key; empty means none), only on streamed
-    # requests to OpenTela, and capped at the maximum; for any other request
-    # the header is dropped. Non-streamed requests keep OpenTela's 10 min
-    # limit. See backend/services/request_timeout.py.
-    request_timeout_api_keys: str = "*"
-    request_timeout_max_seconds: int = 3600
+    # X-Request-Timeout: <seconds> lets a client say how long it is willing
+    # to wait (evals on a busy model, long replies). The value replaces the
+    # two limits above for that request and is passed on to OpenTela. Any
+    # API key may send it, but it is not in the user documentation. Capped
+    # at this maximum (24 h, so that a mistyped value cannot hold a
+    # connection for days). See backend/services/request_timeout.py.
+    request_timeout_max_seconds: int = 86400
     # /v1/models* advertises only OpenTela ids under the platform
     # namespace, i.e. SwissAI-Research/<hf_org>/<hf_model>. User launches
     # carry their own first segment ($USERNAME/<hf_org>/<hf_model>) and are
