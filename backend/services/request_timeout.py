@@ -16,9 +16,9 @@ raise. Passthrough providers don't read it, so it is not sent to them.
 The header is used when both of these hold; otherwise it is ignored and
 the default limits apply:
 
-- the caller's API key is allowed by REQUEST_TIMEOUT_API_KEYS: "*" (the
-  default) allows every key, a comma-separated list only those keys, and
-  an empty value none,
+- the caller's API key is allowed by REQUEST_TIMEOUT_API_KEYS: a
+  comma-separated list allows those keys (the evals service's, say), an
+  empty value (the default) none, and "*" every key,
 - the value is a positive whole number of seconds.
 
 A value above REQUEST_TIMEOUT_MAX_SECONDS is lowered to it.

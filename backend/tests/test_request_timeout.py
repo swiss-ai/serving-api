@@ -10,7 +10,6 @@ from backend.config import get_settings
 from backend.services import request_timeout
 from backend.services.llm_service import _upstream_timeout, response_generator
 from backend.services.request_timeout import (
-    ALL_KEYS,
     allowed_seconds,
     upstream_headers,
 )
@@ -58,11 +57,14 @@ def test_star_allows_every_key():
         assert allowed_seconds("7200", "any-key") == 3600
 
 
-def test_defaults_allow_every_key_up_to_a_day():
+def test_by_default_no_key_may_use_it_and_a_non_streamed_reply_gets_5_min():
+    """Only keys the platform lists, such as the evals service's, may ask
+    for more than the defaults."""
     from backend.config import Settings
 
-    assert Settings.model_fields["request_timeout_api_keys"].default == ALL_KEYS
+    assert Settings.model_fields["request_timeout_api_keys"].default == ""
     assert Settings.model_fields["request_timeout_max_seconds"].default == 86400
+    assert Settings.model_fields["upstream_timeout_seconds"].default == 300
 
 
 def test_header_goes_to_opentela_but_not_to_a_passthrough_provider():
