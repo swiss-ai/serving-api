@@ -544,19 +544,10 @@ def test_chat_completions_authorized_user_passes_the_gate(client, monkeypatch):
     assert response.status_code == 200
 
 
-@pytest.mark.parametrize(
-    "key, stream, expected",
-    [
-        (ALICE_KEY, True, 3600),  # listed, capped
-        (ALICE_KEY, False, 3600),  # not streamed: the same
-        (BOB_KEY, True, None),  # not listed
-    ],
-)
-def test_chat_completions_applies_request_timeout_only_when_allowed(
-    client, monkeypatch, key, stream, expected
-):
+@pytest.mark.parametrize("stream", [True, False])
+def test_chat_completions_applies_request_timeout(client, monkeypatch, stream):
     """X-Request-Timeout reaches the proxy call through the route, as the
-    header for OpenTela and as our own time limit, for a listed key only
+    header for OpenTela and as our own time limit, streamed or not
     (backend/services/request_timeout)."""
     import types
 
@@ -579,9 +570,7 @@ def test_chat_completions_applies_request_timeout_only_when_allowed(
     monkeypatch.setattr(
         request_timeout,
         "get_settings",
-        lambda: types.SimpleNamespace(
-            request_timeout_api_keys=ALICE_KEY, request_timeout_max_seconds=3600
-        ),
+        lambda: types.SimpleNamespace(request_timeout_max_seconds=3600),
     )
     sent = {}
 
@@ -608,7 +597,7 @@ def test_chat_completions_applies_request_timeout_only_when_allowed(
 
     response = client.post(
         "/v1/chat/completions",
-        headers={**_bearer(key), "X-Request-Timeout": "7200"},
+        headers={**_bearer(ALICE_KEY), "X-Request-Timeout": "7200"},
         json={
             "model": "alice/org/secret-model",
             "messages": [{"role": "user", "content": "hi"}],
@@ -616,9 +605,10 @@ def test_chat_completions_applies_request_timeout_only_when_allowed(
         },
     )
     assert response.status_code == 200
+    # capped at the maximum
     assert sent == {
-        "headers_extra": {"X-Request-Timeout": str(expected)} if expected else {},
-        "timeout_seconds": expected,
+        "headers_extra": {"X-Request-Timeout": "3600"},
+        "timeout_seconds": 3600,
     }
 
 

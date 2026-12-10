@@ -15,54 +15,33 @@ from backend.services.request_timeout import (
 )
 
 
-def _settings(keys: str = "eval-key, other-eval-key", maximum: int = 3600):
+def _settings(maximum: int = 3600):
     class _S:
-        request_timeout_api_keys = keys
         request_timeout_max_seconds = maximum
 
     return patch.object(request_timeout, "get_settings", return_value=_S())
 
 
-def test_listed_key_gets_the_time_it_asked_for():
+def test_any_caller_gets_the_time_it_asked_for():
     with _settings():
-        assert allowed_seconds("1800", "eval-key") == 1800
-        assert allowed_seconds(" 1800 ", "other-eval-key") == 1800
+        assert allowed_seconds("1800") == 1800
+        assert allowed_seconds(" 1800 ") == 1800
 
 
 def test_value_above_the_maximum_is_lowered_to_it():
     with _settings(maximum=3600):
-        assert allowed_seconds("86400", "eval-key") == 3600
-
-
-def test_key_not_listed_keeps_the_defaults():
-    with _settings():
-        assert allowed_seconds("1800", "someone-else") is None
+        assert allowed_seconds("86400") == 3600
 
 
 @pytest.mark.parametrize("requested", [None, "", "abc", "1.5", "0", "-60"])
 def test_missing_or_invalid_value_keeps_the_defaults(requested):
     with _settings():
-        assert allowed_seconds(requested, "eval-key") is None
+        assert allowed_seconds(requested) is None
 
 
-def test_no_listed_keys_means_nobody_may_use_it():
-    with _settings(keys=""):
-        assert allowed_seconds("1800", "eval-key") is None
-
-
-def test_star_allows_every_key():
-    with _settings(keys="*"):
-        assert allowed_seconds("1800", "any-key") == 1800
-        # The maximum still applies.
-        assert allowed_seconds("7200", "any-key") == 3600
-
-
-def test_by_default_no_key_may_use_it_and_a_non_streamed_reply_gets_5_min():
-    """Only keys the platform lists, such as the evals service's, may ask
-    for more than the defaults."""
+def test_defaults_are_a_day_at_most_and_5_min_for_a_non_streamed_reply():
     from backend.config import Settings
 
-    assert Settings.model_fields["request_timeout_api_keys"].default == ""
     assert Settings.model_fields["request_timeout_max_seconds"].default == 86400
     assert Settings.model_fields["upstream_timeout_seconds"].default == 300
 

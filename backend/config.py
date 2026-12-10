@@ -90,8 +90,8 @@ class Settings(BaseSettings):
     # Non-streaming replies send nothing until the whole completion is
     # ready, so the only bound there is an overall cap: 5 minutes, enough
     # for interactive use. A caller that needs longer (eval suites with a
-    # big max_gen_toks, reasoning traces) streams the reply or, if its key
-    # is allowed to, asks for more with X-Request-Timeout (below).
+    # big max_gen_toks, reasoning traces) streams the reply or asks for
+    # more with X-Request-Timeout (below).
     upstream_timeout_seconds: int = 300
     # Streaming replies arrive as a steady chunk flow, so silence — not
     # elapsed time — is what distinguishes a wedged upstream from a slow
@@ -100,13 +100,10 @@ class Settings(BaseSettings):
     upstream_stream_stall_seconds: int = 300
     # X-Request-Timeout: <seconds> lets a client say how long it is willing
     # to wait (evals on a busy model, long replies). The value replaces the
-    # two limits above for that request and is passed on to OpenTela.
-    # Honoured only for the comma-separated API keys listed here, such as
-    # the evals service's: empty, the default, means no key, and "*" means
-    # every key. Capped at the maximum (24 h, so that a mistyped value
-    # cannot hold a connection for days).
-    # See backend/services/request_timeout.py.
-    request_timeout_api_keys: str = ""
+    # two limits above for that request and is passed on to OpenTela. Any
+    # API key may send it, but it is not in the user documentation. Capped
+    # at this maximum (24 h, so that a mistyped value cannot hold a
+    # connection for days). See backend/services/request_timeout.py.
     request_timeout_max_seconds: int = 86400
     # /v1/models* advertises only OpenTela ids under the platform
     # namespace, i.e. SwissAI-Research/<hf_org>/<hf_model>. User launches

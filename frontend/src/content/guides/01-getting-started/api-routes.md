@@ -63,8 +63,6 @@ On EPFL RCP, `response_format` can be `json` or `verbose_json`.
 
 If your replies take longer than 5 minutes, stream them (`"stream": true`).
 
-Some services, such as our evals service, are allowed to wait longer: they send `X-Request-Timeout: <seconds>` (at most 86400, which is 24 hours), and that value replaces both limits for the request. For any other API key the header is ignored.
-
 ## When a stream is cut short
 
 If a streamed reply from `/v1/chat/completions` or `/v1/completions` ends before the model finished, for example because a time limit was reached or the connection broke, the stream does not end with `data: [DONE]`. Instead it ends with:

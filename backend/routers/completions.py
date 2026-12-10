@@ -123,9 +123,7 @@ async def chat_completion(
             app_title=app_title,
         )
     proxy_started = time.monotonic()
-    timeout_seconds = allowed_seconds(
-        request.headers.get(REQUEST_TIMEOUT_HEADER), token
-    )
+    timeout_seconds = allowed_seconds(request.headers.get(REQUEST_TIMEOUT_HEADER))
     response = await llm_proxy(
         endpoint=route.endpoint,
         api_key=route.api_key,
@@ -228,9 +226,7 @@ async def completion(
             app_title=app_title,
         )
     proxy_started = time.monotonic()
-    timeout_seconds = allowed_seconds(
-        request.headers.get(REQUEST_TIMEOUT_HEADER), token
-    )
+    timeout_seconds = allowed_seconds(request.headers.get(REQUEST_TIMEOUT_HEADER))
     response = await llm_proxy_completions(
         endpoint=route.endpoint,
         api_key=route.api_key,
