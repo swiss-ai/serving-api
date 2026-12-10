@@ -133,16 +133,21 @@ def test_completions_stream_cut_uses_text_choices():
     assert finish["choices"] == [{"index": 0, "text": "", "finish_reason": "error"}]
 
 
-def test_broken_stream_is_reported_too():
+def test_broken_stream_is_reported_too(caplog):
     """A stall (sock_read) or a broken connection used to abort the response
-    without a word; now the client gets the same ending."""
-    events = _events(
-        [b'data: {"choices": [{"index": 0, "delta": {"content": "par"}}]}'],
-        exc=aiohttp.ClientPayloadError("Response payload is not completed"),
-    )
+    without a word; now the client gets the same ending. The exception's
+    text, which can carry internal detail, is logged but not sent."""
+    with caplog.at_level("WARNING", logger="backend.services.llm_service"):
+        events = _events(
+            [b'data: {"choices": [{"index": 0, "delta": {"content": "par"}}]}'],
+            exc=aiohttp.ClientOSError(111, "Connect call failed ('10.0.0.7', 8000)"),
+        )
     error = json.loads(events[-1])["error"]
-    assert "ClientPayloadError" in error["message"]
+    assert "ClientOSError" in error["message"]
+    assert "10.0.0.7" not in error["message"]
     assert json.loads(events[-2])["choices"][0]["finish_reason"] == "error"
+    assert "upstream stream broke" in caplog.text
+    assert "10.0.0.7" in caplog.text
 
 
 def test_upstream_error_event_is_not_doubled():

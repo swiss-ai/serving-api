@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import aiohttp
 from typing import Dict, Union
 from backend.models.protocols import (
@@ -11,6 +12,8 @@ from backend.models.protocols import (
 from backend.config import get_settings
 from backend.services.metrics_service import metrics_collector
 import time
+
+logger = logging.getLogger(__name__)
 
 active_requests = 0
 
@@ -152,9 +155,17 @@ async def response_generator(
 
                 yield f"data: {json.dumps(data)}\n\n"
         except (aiohttp.ClientError, asyncio.TimeoutError) as exc:
-            ending.failed = (
-                f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+            # The full text goes to our log only: an OS-level error can name
+            # internal hosts and ports, so the client gets the class name.
+            logger.warning(
+                "upstream stream broke: model=%s node=%s endpoint=%s: %s: %s",
+                model or model_override,
+                node_id,
+                dnt_endpoint,
+                type(exc).__name__,
+                exc,
             )
+            ending.failed = type(exc).__name__
         for chunk in ending.closing_events():
             yield chunk
     finally:
