@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import aiohttp
+from fastapi import HTTPException
 from typing import Dict, Union
 from backend.models.protocols import (
     ModelResponse,
@@ -502,6 +503,30 @@ async def _shared_proxy_handler(
         if not session.closed:
             await session.close()
         raise
+    except asyncio.TimeoutError as exc:
+        # One of the limits of _upstream_timeout ran out before the reply
+        # (or, streamed, before its first chunk). Left unhandled it reached
+        # the client as an opaque 500; it is the upstream that was too slow,
+        # so say that with a 504.
+        active_requests -= 1
+        if not session.closed:
+            await session.close()
+        waited = time.time() - start_time
+        logger.warning(
+            "upstream timed out: model=%s provider=%s stream=%s after %.0fs: %s",
+            model,
+            provider_label,
+            stream,
+            waited,
+            type(exc).__name__,
+        )
+        detail = f"The model did not reply within {waited:.0f} s"
+        if model:
+            detail += f" (model {model})"
+        detail += "."
+        if not stream:
+            detail += ' For a long reply, stream the request ("stream": true).'
+        raise HTTPException(status_code=504, detail=detail) from None
     except Exception:
         active_requests -= 1
         if not session.closed:

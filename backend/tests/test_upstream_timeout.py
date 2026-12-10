@@ -46,3 +46,51 @@ def test_connect_stays_bounded():
     with _settings(3600, 300):
         assert _upstream_timeout(stream=True).sock_connect == 30
         assert _upstream_timeout(stream=False).sock_connect == 30
+
+
+def _proxy_that_times_out(stream: bool):
+    import asyncio
+
+    from backend.services.llm_service import _shared_proxy_handler
+
+    async def _never_answers(**_kwargs):
+        raise asyncio.TimeoutError
+
+    async def _call():
+        with patch.object(llm_service, "_execute_http_request", _never_answers):
+            return await _shared_proxy_handler(
+                endpoint="http://upstream.invalid/v1",
+                api_key="k",
+                payload={},
+                headers_extra={},
+                stream=stream,
+                full_url="http://upstream.invalid/v1/chat/completions",
+                model="ns/org/model",
+            )
+
+    return asyncio.run(_call())
+
+
+def test_timeout_is_a_504_not_a_500():
+    """A reply that does not arrive in time is the upstream's failure: the
+    client gets 504 and is told to stream, not an "Internal server error"."""
+    import pytest
+    from fastapi import HTTPException
+
+    before = llm_service.active_requests
+    with _settings(1, 1), pytest.raises(HTTPException) as exc:
+        _proxy_that_times_out(stream=False)
+    assert exc.value.status_code == 504
+    assert "ns/org/model" in exc.value.detail
+    assert '"stream": true' in exc.value.detail
+    assert llm_service.active_requests == before
+
+
+def test_streamed_timeout_does_not_suggest_streaming():
+    import pytest
+    from fastapi import HTTPException
+
+    with _settings(1, 1), pytest.raises(HTTPException) as exc:
+        _proxy_that_times_out(stream=True)
+    assert exc.value.status_code == 504
+    assert "stream" not in exc.value.detail
