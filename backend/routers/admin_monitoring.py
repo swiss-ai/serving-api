@@ -65,8 +65,7 @@ async def require_superadmin(
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
 ) -> str:
     """Resolve the caller and require is_superadmin — the gate on recording
-    OTHER users' traffic. Held far more narrowly than is_admin (self-serve
-    opt-in via /v1/profile/monitoring is unaffected)."""
+    OTHER users' traffic. Held far more narrowly than is_admin."""
     engine = request.app.state.engine
     token = credentials.credentials
 
@@ -236,12 +235,11 @@ async def delete_monitoring_rule(
     admin: str = Depends(require_superadmin),
     source: Optional[str] = None,
 ):
-    """Remove monitoring for a user. By default only the admin rule; pass
-    ?source=self to remove their opt-in, or ?source=all for both."""
+    """Remove monitoring for a user."""
     if source is None:
         source = "admin"
     if source not in (*SOURCES, "all"):
-        raise HTTPException(status_code=422, detail="source must be admin|self|all")
+        raise HTTPException(status_code=422, detail="source must be admin|all")
     removed = delete_rule(
         request.app.state.engine,
         owner_email,
