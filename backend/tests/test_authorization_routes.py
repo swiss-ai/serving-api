@@ -610,9 +610,10 @@ def test_request_timeout_follows_the_parsed_stream_flag(client, monkeypatch):
     stream=False, the value the proxy acts on: the header is not forwarded."""
     import types
 
+    from fastapi import HTTPException
+
     from backend.routers import completions as completions_router
     from backend.services import authorization_service, request_timeout
-    from backend.services.llm_service import StreamWrapper
 
     dnt = {
         "/QmSecret": {
@@ -640,15 +641,12 @@ def test_request_timeout_follows_the_parsed_stream_flag(client, monkeypatch):
     ):
         sent["stream"] = request.stream
         sent["headers_extra"] = headers_extra
-
-        async def lines():
-            yield b"data: [DONE]"
-
-        return StreamWrapper(lines(), headers={})
+        # Stop here: what the route does with the reply is not under test.
+        raise HTTPException(status_code=418)
 
     monkeypatch.setattr(completions_router, "llm_proxy", fake_proxy)
 
-    client.post(
+    response = client.post(
         "/v1/chat/completions",
         headers={**_bearer(ALICE_KEY), "X-Request-Timeout": "1800"},
         json={
@@ -657,6 +655,7 @@ def test_request_timeout_follows_the_parsed_stream_flag(client, monkeypatch):
             "stream": "false",
         },
     )
+    assert response.status_code == 418
     assert sent == {"stream": False, "headers_extra": {}}
 
 
