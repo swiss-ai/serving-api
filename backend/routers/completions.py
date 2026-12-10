@@ -157,6 +157,8 @@ async def chat_completion(
                 metrics_ctx=metrics_ctx,
                 trace_ctx=trace_ctx,
                 model_override=model_override,
+                chunk_object="chat.completion.chunk",
+                public_model=public_model,
             ):
                 yield chunk
 
@@ -259,6 +261,8 @@ async def completion(
                 metrics_ctx=metrics_ctx,
                 trace_ctx=trace_ctx,
                 model_override=model_override,
+                chunk_object="text_completion",
+                public_model=public_model,
             ):
                 yield chunk
 

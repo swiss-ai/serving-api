@@ -84,9 +84,11 @@ async def _aiter(lines, exc=None):
         raise exc
 
 
-def _events(lines, exc=None):
+def _events(lines, exc=None, **kwargs):
     async def run():
-        return [chunk async for chunk in response_generator(_aiter(lines, exc))]
+        return [
+            chunk async for chunk in response_generator(_aiter(lines, exc), **kwargs)
+        ]
 
     return [
         chunk[len("data: ") :].strip() for chunk in asyncio.run(run()) if chunk.strip()
@@ -131,6 +133,45 @@ def test_completions_stream_cut_uses_text_choices():
     finish = json.loads(events[-2])
     # only the unfinished choice is closed
     assert finish["choices"] == [{"index": 0, "text": "", "finish_reason": "error"}]
+
+
+def test_completions_stream_cut_before_any_chunk_keeps_the_route_format():
+    """Nothing arrived to guess the format from: the route's own format and
+    model are used, not a chat-style chunk without object or model."""
+    events = _events(
+        [],
+        exc=aiohttp.ClientPayloadError("Response payload is not completed"),
+        chunk_object="text_completion",
+        public_model="RCP-AIaaS/org/model",
+    )
+    assert json.loads(events[-2]) == {
+        "object": "text_completion",
+        "model": "RCP-AIaaS/org/model",
+        "choices": [{"index": 0, "text": "", "finish_reason": "error"}],
+    }
+    assert json.loads(events[-1])["error"]["code"] == "stream_incomplete"
+
+
+def test_chat_stream_cut_before_any_chunk_names_the_model():
+    events = _events(
+        [], chunk_object="chat.completion.chunk", public_model="alice/org/m"
+    )
+    finish = json.loads(events[-2])
+    assert finish["object"] == "chat.completion.chunk"
+    assert finish["model"] == "alice/org/m"
+    assert finish["choices"] == [{"index": 0, "delta": {}, "finish_reason": "error"}]
+
+
+def test_upstream_fields_replace_the_route_defaults():
+    events = _events(
+        [
+            b'data: {"id": "c1", "object": "chat.completion.chunk", "model": "served", "choices": [{"index": 0, "delta": {"content": "par"}}]}',
+        ],
+        chunk_object="chat.completion.chunk",
+        public_model="requested",
+    )
+    finish = json.loads(events[-2])
+    assert finish["id"] == "c1" and finish["model"] == "served"
 
 
 def test_broken_stream_is_reported_too(caplog):

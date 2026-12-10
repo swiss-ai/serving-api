@@ -35,11 +35,18 @@ class _StreamEnding:
     then an error event, and no ``[DONE]``.
     """
 
-    def __init__(self):
+    def __init__(self, chunk_object=None, model=None):
         self.done = False
         self.failed = None
         self.upstream_error = False
-        self.meta = {}
+        # What the route knows before any chunk arrives, so a stream cut
+        # before its first chunk still ends in the route's own format.
+        # Fields the upstream sends replace these.
+        self.meta = {
+            key: value
+            for key, value in (("object", chunk_object), ("model", model))
+            if value is not None
+        }
         self.choices = {}  # index -> finish_reason (None while unfinished)
 
     def saw(self, data: dict) -> None:
@@ -79,8 +86,19 @@ class _StreamEnding:
 
 
 async def response_generator(
-    response, metrics_ctx=None, trace_ctx=None, model_override=None
+    response,
+    metrics_ctx=None,
+    trace_ctx=None,
+    model_override=None,
+    chunk_object=None,
+    public_model=None,
 ):
+    """Relay an upstream SSE stream to the client.
+
+    ``chunk_object`` (``"chat.completion.chunk"`` or ``"text_completion"``)
+    and ``public_model`` describe the stream the route expects; they are
+    only used to end a stream that was cut before the upstream said so.
+    """
     accumulated_content = []
     has_started_content = False
     first_token_time = None
@@ -98,7 +116,7 @@ async def response_generator(
         node_id = metrics_ctx.get("node_id")
         dnt_endpoint = metrics_ctx.get("dnt_endpoint")
 
-    ending = _StreamEnding()
+    ending = _StreamEnding(chunk_object=chunk_object, model=public_model)
     try:
         try:
             async for line in response:
