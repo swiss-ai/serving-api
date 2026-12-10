@@ -131,7 +131,7 @@ async def chat_completion(
         headers_extra=upstream_headers(
             request.headers.get(REQUEST_TIMEOUT_HEADER),
             token,
-            stream=bool(data["stream"]),
+            stream=llm_request.stream,
             passthrough=route.is_passthrough,
         ),
     )
@@ -233,7 +233,7 @@ async def completion(
         headers_extra=upstream_headers(
             request.headers.get(REQUEST_TIMEOUT_HEADER),
             token,
-            stream=bool(data["stream"]),
+            stream=llm_request.stream,
             passthrough=route.is_passthrough,
         ),
     )

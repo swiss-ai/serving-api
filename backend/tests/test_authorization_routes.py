@@ -605,6 +605,61 @@ def test_chat_completions_forwards_request_timeout_only_when_allowed(
     assert sent["headers_extra"] == expected
 
 
+def test_request_timeout_follows_the_parsed_stream_flag(client, monkeypatch):
+    """The string "false" is truthy in the raw body but parses to
+    stream=False, the value the proxy acts on: the header is not forwarded."""
+    import types
+
+    from backend.routers import completions as completions_router
+    from backend.services import authorization_service, request_timeout
+    from backend.services.llm_service import StreamWrapper
+
+    dnt = {
+        "/QmSecret": {
+            "id": "QmSecret",
+            "labels": {"worker_group_id": "wg", "authorization": ALICE},
+            "service": [
+                {"name": "llm", "identity_group": ["model=alice/org/secret-model"]},
+            ],
+        }
+    }
+    monkeypatch.setattr(
+        authorization_service, "_fetch_dnt", AsyncMock(return_value=dnt)
+    )
+    monkeypatch.setattr(
+        request_timeout,
+        "get_settings",
+        lambda: types.SimpleNamespace(
+            request_timeout_api_keys=ALICE_KEY, request_timeout_max_seconds=3600
+        ),
+    )
+    sent = {}
+
+    async def fake_proxy(
+        *, endpoint, api_key, request, provider_label=None, headers_extra=None
+    ):
+        sent["stream"] = request.stream
+        sent["headers_extra"] = headers_extra
+
+        async def lines():
+            yield b"data: [DONE]"
+
+        return StreamWrapper(lines(), headers={})
+
+    monkeypatch.setattr(completions_router, "llm_proxy", fake_proxy)
+
+    client.post(
+        "/v1/chat/completions",
+        headers={**_bearer(ALICE_KEY), "X-Request-Timeout": "1800"},
+        json={
+            "model": "alice/org/secret-model",
+            "messages": [{"role": "user", "content": "hi"}],
+            "stream": "false",
+        },
+    )
+    assert sent == {"stream": False, "headers_extra": {}}
+
+
 # ── post-launch access changes, across the whole stack ──────────────────────
 
 
