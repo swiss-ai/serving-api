@@ -25,7 +25,8 @@ TTL_CHOICES = {
 }
 
 LEVEL_RANK = {"metadata": 1, "full": 2}
-SOURCES = ("admin", "self")
+# Only superadmins create rules. Self-serve opt-in ("self") was removed.
+SOURCES = ("admin",)
 
 _effective_level_cache: dict = {}
 _owner_email_cache: dict = {}
@@ -166,7 +167,7 @@ def resolve_trace_level(engine, owner_email: str) -> tuple[Optional[str], bool]:
     """What to record for this user's request: (level, is_default).
 
     Nothing is traced by default — the level is None unless the user has
-    an active monitoring rule (superadmin-created or self-serve opt-in),
+    an active monitoring rule (superadmin-created),
     so Langfuse only ever stores deliberate recordings. Per-user token
     accounting lives in Postgres usage_daily and is unaffected.
     """
