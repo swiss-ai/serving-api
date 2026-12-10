@@ -13,13 +13,13 @@ install-dev:
 	uv pip install $(UV_EXTRA) -r backend/requirements-dev.txt
 
 # requirements*.txt are generated lockfiles: edit the .in files, then run
-# `make lock`. Resolved for the Docker image's Python (3.13) and universal
+# `make lock`. Resolved for the Docker image's Python (3.15) and universal
 # across platforms, so macOS dev, CI and the linux image install the same
 # versions. `make lock` keeps existing pins; bump one package with
 # `make lock LOCK_ARGS="--upgrade-package sqlmodel"` or all with
 # `make lock LOCK_ARGS=--upgrade`.
 LOCK_ARGS ?=
-UV_COMPILE := uv pip compile --quiet --universal --python-version 3.13
+UV_COMPILE := uv pip compile --quiet --universal --python-version 3.15
 
 lock:
 	cd backend && $(UV_COMPILE) $(LOCK_ARGS) requirements.in -o requirements.txt
