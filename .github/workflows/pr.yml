@@ -9,7 +9,7 @@ permissions:
 
 # Python must match backend/Dockerfile and `make lock` (--python-version).
 env:
-  PYTHON_VERSION: "3.13"
+  PYTHON_VERSION: "3.15"
 
 jobs:
   frontend:
