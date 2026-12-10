@@ -58,6 +58,8 @@ def _generation_event(
     usage: Optional[dict],
     input_data=None,
     output_data=None,
+    level: Optional[str] = None,
+    status_message: Optional[str] = None,
 ) -> dict:
     """generation-create linked to the trace. Langfuse's analytics (token
     aggregations, daily metrics usage-by-model, dashboards) key off
@@ -77,6 +79,10 @@ def _generation_event(
         body["input"] = input_data
     if output_data is not None:
         body["output"] = output_data
+    if level is not None:
+        body["level"] = level
+    if status_message is not None:
+        body["statusMessage"] = status_message
     return {
         "id": str(uuid.uuid4()),
         "type": "generation-create",
@@ -164,12 +170,18 @@ def record_stream_result(
     output_text: str,
     usage: Optional[dict] = None,
     ttft_s: Optional[float] = None,
+    incomplete: Optional[str] = None,
 ) -> None:
     """Emit the complete trace for a finished (or aborted) stream. Runs in
     response_generator's finally block, so partial output from a client
     disconnect is still recorded. No-op for unmonitored users (level None)
     — this is THE Langfuse gate for streams; the ctx itself always exists
-    because usage accounting rides on it."""
+    because usage accounting rides on it.
+
+    ``incomplete`` is why the reply was cut short (e.g. "upstream_closed",
+    "client_disconnected"), None for a finished one. A cut reply gets
+    ``metadata.incomplete`` on the trace and a WARNING level on the
+    generation, so it is not read as a complete answer."""
     try:
         if not trace_ctx.get("level"):
             return
@@ -191,6 +203,8 @@ def record_stream_result(
         }
         if usage:
             body["metadata"]["usage"] = usage
+        if incomplete:
+            body["metadata"]["incomplete"] = incomplete
         full = trace_ctx["level"] == "full"
         if full:
             body["input"] = trace_ctx.get("input")
@@ -209,6 +223,8 @@ def record_stream_result(
             usage,
             input_data=trace_ctx.get("input") if full else None,
             output_data=output_text if full else None,
+            level="WARNING" if incomplete else None,
+            status_message=f"incomplete: {incomplete}" if incomplete else None,
         )
         asyncio.get_running_loop().create_task(
             _post_ingestion([trace_event, gen_event])

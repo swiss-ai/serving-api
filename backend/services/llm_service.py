@@ -48,6 +48,7 @@ class _StreamEnding:
             if value is not None
         }
         self.choices = {}  # index -> finish_reason (None while unfinished)
+        self.client_gone = False
 
     def saw(self, data: dict) -> None:
         if data.get("error") or data.get("object") == "error":
@@ -61,9 +62,30 @@ class _StreamEnding:
             if reason or index not in self.choices:
                 self.choices[index] = reason
 
+    @property
+    def complete(self) -> bool:
+        """The upstream finished the reply: [DONE], or every choice got a
+        finish_reason."""
+        unfinished = [i for i, reason in self.choices.items() if not reason]
+        return self.done or bool(self.choices and not unfinished)
+
+    def incomplete_reason(self):
+        """Why the reply is incomplete, for our own records; None if it
+        is complete. An upstream error event counts even when [DONE]
+        followed it: the reply is not a finished answer."""
+        if self.upstream_error:
+            return "upstream_error"
+        if self.complete:
+            return None
+        if self.client_gone:
+            return "client_disconnected"
+        if self.failed:
+            return f"upstream_broke: {self.failed}"
+        return "upstream_closed"
+
     def closing_events(self) -> list:
         unfinished = [i for i, reason in sorted(self.choices.items()) if not reason]
-        if self.done or (self.choices and not unfinished):
+        if self.complete:
             return []
         events = []
         is_text = str(self.meta.get("object", "")).startswith("text_completion")
@@ -186,10 +208,15 @@ async def response_generator(
             ending.failed = type(exc).__name__
         for chunk in ending.closing_events():
             yield chunk
+    except (GeneratorExit, asyncio.CancelledError):
+        # The client went away; the reply it got is incomplete too.
+        ending.client_gone = True
+        raise
     finally:
         if trace_ctx:
             # Langfuse trace for the finished (or aborted) stream — reuses the
             # content/usage this generator already accumulates for metrics.
+            # A cut reply is marked as such, so it is not read as a full one.
             from backend.services.langfuse_service import record_stream_result
 
             record_stream_result(
@@ -199,9 +226,12 @@ async def response_generator(
                 ttft_s=(first_token_time - trace_ctx["start_time"])
                 if first_token_time
                 else None,
+                incomplete=ending.incomplete_reason(),
             )
-            # Usage accounting, independent of tracing: counted for every
-            # request, including aborted streams for the tokens delivered.
+            # Usage accounting, independent of tracing: every request is
+            # counted. The token counts arrive with the last chunk, so a
+            # stream cut before it counts as a request with zero tokens
+            # (backend.services.usage_recording), never an estimate.
             from backend.services.usage_service import record_usage
 
             usage = last_usage or {}
