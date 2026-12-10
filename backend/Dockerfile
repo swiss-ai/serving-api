@@ -1,16 +1,23 @@
 # Digest-pinned so a rebuild of the same commit gets the same base; Dependabot
-# bumps it (.github/dependabot.yml).
+# bumps both images (.github/dependabot.yml). uv is only mounted while
+# installing and is not part of the final image.
+FROM ghcr.io/astral-sh/uv:0.12.17@sha256:10787c682e4184e4f290de1171fd4703dc63de99221f10fe1c99002ce7fa9acc AS uv
+
 FROM python:3.15-slim@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
 
 WORKDIR /app
 
-# Install from the pinned lockfile only (no -U): the image must contain the
+# Install from uv.lock only (--frozen, no resolve): the image must contain the
 # exact versions CI tested. Copied before the code so the dependency layer
 # is cached across code-only changes. Keep the Python minor version in sync
-# with `make lock` (--python-version) and the CI workflows.
-COPY backend/requirements.txt /app/backend/requirements.txt
-RUN pip install --no-cache-dir --no-deps -r backend/requirements.txt \
-    && pip check
+# with requires-python in backend/pyproject.toml and the CI workflows.
+COPY backend/pyproject.toml backend/uv.lock /app/backend/
+RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    uv export --quiet --project backend --frozen --no-dev --no-emit-project --no-hashes \
+        -o /tmp/requirements.txt \
+    && pip install --no-cache-dir --no-deps -r /tmp/requirements.txt \
+    && pip check \
+    && rm /tmp/requirements.txt
 
 COPY backend/ /app/backend
 COPY alembic.ini /app/alembic.ini

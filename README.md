@@ -244,10 +244,11 @@ seed-usage` also seeds that data separately.
 
 ### Dependencies and tests
 
-`backend/requirements.txt` and `requirements-dev.txt` are lockfiles generated
-from the `.in` files. CI, the Docker image and local installs all use them, so
-prod runs exactly the versions CI tested. To add or change a dependency, edit
-`backend/requirements.in` and run `make lock`. Dependabot opens weekly bump PRs.
+`backend/pyproject.toml` lists the backend's dependencies (dev and test tools
+in the `dev` group) and `backend/uv.lock` pins the exact versions. CI, the
+Docker image and local installs all read the lock, so prod runs exactly the
+versions CI tested. To add or change a dependency, edit `pyproject.toml` and
+run `make lock`. Dependabot opens weekly bump PRs.
 
 ```bash
 make test         # unit + integration tests (Postgres via testcontainers)

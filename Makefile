@@ -6,36 +6,28 @@ UV_EXTRA ?=
 # the local application. Only the LOCAL_* options in docker-compose.yml do.
 COMPOSE := docker compose -f docker-compose.yml
 
+# backend/pyproject.toml lists what we depend on; backend/uv.lock pins the
+# exact versions, for every platform, so macOS dev, CI and the linux image
+# install the same ones. Both install targets read the lock only.
+UV_EXPORT := uv export --quiet --project backend --frozen --no-emit-project --no-hashes
+
 install:
-	uv pip install $(UV_EXTRA) -r backend/requirements.txt
+	$(UV_EXPORT) --no-dev | uv pip install $(UV_EXTRA) -r -
 
 install-dev:
-	uv pip install $(UV_EXTRA) -r backend/requirements-dev.txt
+	$(UV_EXPORT) | uv pip install $(UV_EXTRA) -r -
 
-# requirements*.txt are generated lockfiles: edit the .in files, then run
-# `make lock`. Resolved for the Docker image's Python (3.15) and universal
-# across platforms, so macOS dev, CI and the linux image install the same
-# versions. `make lock` keeps existing pins; bump one package with
-# `make lock LOCK_ARGS="--upgrade-package sqlmodel"` or all with
-# `make lock LOCK_ARGS=--upgrade`.
+# After editing backend/pyproject.toml, run `make lock`. It keeps existing
+# pins; bump one package with `make lock LOCK_ARGS="--upgrade-package sqlmodel"`
+# or all with `make lock LOCK_ARGS=--upgrade`.
 LOCK_ARGS ?=
-UV_COMPILE := uv pip compile --quiet --universal --python-version 3.15
 
 lock:
-	cd backend && $(UV_COMPILE) $(LOCK_ARGS) requirements.in -o requirements.txt
-	cd backend && $(UV_COMPILE) $(LOCK_ARGS) requirements-dev.in -o requirements-dev.txt
+	uv lock --project backend $(LOCK_ARGS)
 
-# CI: fail if a .in file changed without re-locking. Compiles into a temp
-# dir seeded with the committed locks, so pins are kept and nothing in the
-# working tree is touched.
+# CI: fail if pyproject.toml changed without re-locking.
 lock-check:
-	@tmp=$$(mktemp -d); cp backend/*.in backend/requirements*.txt $$tmp/; \
-	(cd $$tmp && $(UV_COMPILE) requirements.in -o requirements.txt \
-	          && $(UV_COMPILE) requirements-dev.in -o requirements-dev.txt) || exit 1; \
-	for f in requirements.txt requirements-dev.txt; do \
-		diff -u backend/$$f $$tmp/$$f \
-			|| { echo "backend/$$f is stale: run 'make lock' and commit it."; exit 1; }; \
-	done; echo "lockfiles up to date"
+	uv lock --project backend --check
 
 format:
 	ruff check --fix backend/

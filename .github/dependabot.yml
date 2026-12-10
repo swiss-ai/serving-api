@@ -3,9 +3,10 @@
 # changed silently whenever an image was rebuilt.
 version: 2
 updates:
-  # backend/requirements*.txt are uv-compiled lockfiles from the .in files;
-  # Dependabot edits the .in pins it needs and regenerates the locks.
-  - package-ecosystem: pip
+  # backend/pyproject.toml + uv.lock. The uv ecosystem regenerates uv.lock
+  # itself; the pip ecosystem could not reproduce the old uv-compiled
+  # requirements files and failed `make lock-check` on every PR.
+  - package-ecosystem: uv
     directory: /backend
     schedule:
       interval: weekly
