@@ -63,6 +63,8 @@ If a streamed reply from `/v1/chat/completions` or `/v1/completions` ends before
 1. a chunk that sets `finish_reason` to `"error"` for every unfinished choice, and
 2. an error event: `{"error": {"type": "upstream_error", "code": "stream_incomplete", "message": "..."}}`.
 
+If the model's server already sent its own error event earlier in the stream, ours is left out, so the stream ends with the `finish_reason` chunk.
+
 `"error"` is not one of OpenAI's `finish_reason` values (`stop`, `length`, ...), so a client that checks them strictly may fail on that chunk rather than on the error event. Either way, treat the reply as incomplete, not as a finished answer.
 
 ## What we don't forward
