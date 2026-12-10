@@ -1,0 +1,55 @@
+---
+import PageLayout from "@layouts/PageLayout.astro";
+import Container from "@components/Container.astro";
+
+export const prerender = false;
+
+// Authentik records the accepted version on each user (attributes.terms_version).
+// For a material change, raise it here and in Authentik's terms-notice blueprint.
+const VERSION = 1;
+const UPDATED = "11 December 2026";
+
+const link = "text-indigo-600 dark:text-indigo-400 underline";
+const contact = "swissaiserving@ai.ethz.ch";
+
+const sections = [
+  {
+    title: "Research use only",
+    body: `The Swiss AI Initiative - Research Platform is for research use only. <a class="${link}" href="https://www.cscs.ch/information/terms-privacy-policy" target="_blank" rel="noopener noreferrer">CSCS Terms and Privacy Policies</a> apply. The platform is provided as is, without any guarantee of availability, accuracy or fitness for a particular purpose. Models can produce wrong or harmful output; you are responsible for how you use what they return.`,
+  },
+  {
+    title: "Liability",
+    body: "To the extent the law allows, the operators accept no liability for loss or damage arising from use of the service, including interruptions, data loss and the content of model output.",
+  },
+  {
+    title: "Your account and API key",
+    body: "Your account and API key are personal. Do not share them, and do not pool keys with other people. Breaking this rule will result in your account being banned. Do not commit your key to a repository or leave it in files other people can read. You are responsible for activity under your key; rotate it at once if it may have been exposed. Access can be suspended or restricted without notice to protect the service.",
+  },
+  {
+    title: "Data and logging",
+    body: "Do not submit confidential or personal data. Requests are logged with your account, the model and usage figures for operations and security. The content of API requests is not recorded unless an administrator enables it for a limited time to investigate misuse. Chat conversations are stored until you delete them.",
+  },
+  {
+    title: "Contact",
+    body: `Questions about these terms: <a class="${link}" href="mailto:${contact}">${contact}</a>`,
+  },
+];
+---
+
+<PageLayout title="Terms of use" description="Terms of use of the Swiss AI Initiative - Research Platform">
+  <Container>
+    <div class="space-y-6 py-8">
+      <div class="animate text-center">
+        <h1 class="text-4xl md:text-5xl font-bold gradient-text mb-4">Terms of use</h1>
+        <p class="text-sm text-slate-500 dark:text-slate-400">Version {VERSION}, last updated {UPDATED}</p>
+      </div>
+
+      {sections.map((section) => (
+        <div class="animate card p-8">
+          <h2 class="text-xl font-bold text-slate-900 dark:text-white mb-3">{section.title}</h2>
+          <p class="text-slate-600 dark:text-slate-300 leading-relaxed" set:html={section.body} />
+        </div>
+      ))}
+    </div>
+  </Container>
+</PageLayout>
