@@ -520,7 +520,9 @@ def test_chat_completions_authorized_user_passes_the_gate(client, monkeypatch):
         authorization_service, "_fetch_dnt", AsyncMock(return_value=dnt)
     )
 
-    async def fake_proxy(*, endpoint, api_key, request, provider_label=None):
+    async def fake_proxy(
+        *, endpoint, api_key, request, provider_label=None, headers_extra=None
+    ):
         return types.SimpleNamespace(ok=True)
 
     monkeypatch.setattr(completions_router, "llm_proxy", fake_proxy)
@@ -534,6 +536,127 @@ def test_chat_completions_authorized_user_passes_the_gate(client, monkeypatch):
         },
     )
     assert response.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "key, stream, expected",
+    [
+        (ALICE_KEY, True, {"X-Request-Timeout": "3600"}),  # listed, capped
+        (ALICE_KEY, False, {}),  # non-streamed keeps the 10 min limit
+        (BOB_KEY, True, {}),  # not listed
+    ],
+)
+def test_chat_completions_forwards_request_timeout_only_when_allowed(
+    client, monkeypatch, key, stream, expected
+):
+    """X-Request-Timeout reaches the proxy call through the route, for a
+    listed key on a streamed request only (backend/services/request_timeout)."""
+    import types
+
+    from backend.routers import completions as completions_router
+    from backend.services import authorization_service, request_timeout
+    from backend.services.llm_service import StreamWrapper
+
+    dnt = {
+        "/QmSecret": {
+            "id": "QmSecret",
+            "labels": {"worker_group_id": "wg", "authorization": f"{ALICE},{BOB}"},
+            "service": [
+                {"name": "llm", "identity_group": ["model=alice/org/secret-model"]},
+            ],
+        }
+    }
+    monkeypatch.setattr(
+        authorization_service, "_fetch_dnt", AsyncMock(return_value=dnt)
+    )
+    monkeypatch.setattr(
+        request_timeout,
+        "get_settings",
+        lambda: types.SimpleNamespace(
+            request_timeout_api_keys=ALICE_KEY, request_timeout_max_seconds=3600
+        ),
+    )
+    sent = {}
+
+    async def fake_proxy(
+        *, endpoint, api_key, request, provider_label=None, headers_extra=None
+    ):
+        sent["headers_extra"] = headers_extra
+        if not request.stream:
+            return types.SimpleNamespace(ok=True)
+
+        async def lines():
+            yield b"data: [DONE]"
+
+        return StreamWrapper(lines(), headers={})
+
+    monkeypatch.setattr(completions_router, "llm_proxy", fake_proxy)
+
+    response = client.post(
+        "/v1/chat/completions",
+        headers={**_bearer(key), "X-Request-Timeout": "7200"},
+        json={
+            "model": "alice/org/secret-model",
+            "messages": [{"role": "user", "content": "hi"}],
+            "stream": stream,
+        },
+    )
+    assert response.status_code == 200
+    assert sent["headers_extra"] == expected
+
+
+def test_request_timeout_follows_the_parsed_stream_flag(client, monkeypatch):
+    """The string "false" is truthy in the raw body but parses to
+    stream=False, the value the proxy acts on: the header is not forwarded."""
+    import types
+
+    from fastapi import HTTPException
+
+    from backend.routers import completions as completions_router
+    from backend.services import authorization_service, request_timeout
+
+    dnt = {
+        "/QmSecret": {
+            "id": "QmSecret",
+            "labels": {"worker_group_id": "wg", "authorization": ALICE},
+            "service": [
+                {"name": "llm", "identity_group": ["model=alice/org/secret-model"]},
+            ],
+        }
+    }
+    monkeypatch.setattr(
+        authorization_service, "_fetch_dnt", AsyncMock(return_value=dnt)
+    )
+    monkeypatch.setattr(
+        request_timeout,
+        "get_settings",
+        lambda: types.SimpleNamespace(
+            request_timeout_api_keys=ALICE_KEY, request_timeout_max_seconds=3600
+        ),
+    )
+    sent = {}
+
+    async def fake_proxy(
+        *, endpoint, api_key, request, provider_label=None, headers_extra=None
+    ):
+        sent["stream"] = request.stream
+        sent["headers_extra"] = headers_extra
+        # Stop here: what the route does with the reply is not under test.
+        raise HTTPException(status_code=418)
+
+    monkeypatch.setattr(completions_router, "llm_proxy", fake_proxy)
+
+    response = client.post(
+        "/v1/chat/completions",
+        headers={**_bearer(ALICE_KEY), "X-Request-Timeout": "1800"},
+        json={
+            "model": "alice/org/secret-model",
+            "messages": [{"role": "user", "content": "hi"}],
+            "stream": "false",
+        },
+    )
+    assert response.status_code == 418
+    assert sent == {"stream": False, "headers_extra": {}}
 
 
 # ── post-launch access changes, across the whole stack ──────────────────────

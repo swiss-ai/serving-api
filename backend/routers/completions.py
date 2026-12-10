@@ -16,6 +16,8 @@ from backend.services.llm_service import (
     llm_proxy_completions,
     response_generator,
 )
+from backend.services.request_timeout import HEADER as REQUEST_TIMEOUT_HEADER
+from backend.services.request_timeout import upstream_headers
 from backend.services.route_service import resolve_route
 from backend.models.protocols import LLMRequest, LLMCompletionsRequest
 
@@ -126,6 +128,12 @@ async def chat_completion(
         api_key=route.api_key,
         request=llm_request,
         provider_label=route.provider_label,
+        headers_extra=upstream_headers(
+            request.headers.get(REQUEST_TIMEOUT_HEADER),
+            token,
+            stream=llm_request.stream,
+            passthrough=route.is_passthrough,
+        ),
     )
     if not data["stream"]:
         record_if_monitored(
@@ -149,6 +157,8 @@ async def chat_completion(
                 metrics_ctx=metrics_ctx,
                 trace_ctx=trace_ctx,
                 model_override=model_override,
+                chunk_object="chat.completion.chunk",
+                public_model=public_model,
             ):
                 yield chunk
 
@@ -222,6 +232,12 @@ async def completion(
         api_key=route.api_key,
         request=llm_request,
         provider_label=route.provider_label,
+        headers_extra=upstream_headers(
+            request.headers.get(REQUEST_TIMEOUT_HEADER),
+            token,
+            stream=llm_request.stream,
+            passthrough=route.is_passthrough,
+        ),
     )
     if not data["stream"]:
         record_if_monitored(
@@ -245,6 +261,8 @@ async def completion(
                 metrics_ctx=metrics_ctx,
                 trace_ctx=trace_ctx,
                 model_override=model_override,
+                chunk_object="text_completion",
+                public_model=public_model,
             ):
                 yield chunk
 
