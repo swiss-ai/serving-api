@@ -244,7 +244,7 @@ def record_if_monitored(
     latency_ms: Optional[float] = None,
 ) -> None:
     """Emit a trace for this request — only when the user has an active
-    monitoring rule (superadmin-created or self-serve opt-in). Without a
+    monitoring rule (superadmin-created). Without a
     rule nothing is written: Langfuse stores deliberate recordings, not
     ambient telemetry; token accounting is Postgres usage_daily. 'metadata'
     records model/usage/latency, 'full' adds prompt messages and

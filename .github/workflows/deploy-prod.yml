@@ -41,7 +41,7 @@ jobs:
           cache-to: type=gha,mode=max
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
+          python-version: "3.15"
       - uses: astral-sh/setup-uv@v7
       - run: make install-dev UV_EXTRA="--system"
       - run: make test-e2e

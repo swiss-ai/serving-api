@@ -205,6 +205,21 @@ def test_upstream_error_event_is_not_doubled():
     )
 
 
+def test_upstream_error_followed_by_done_is_passed_through_as_is():
+    """vLLM sends [DONE] after its own error event: the upstream ended the
+    stream itself, so nothing is added and the client fails on its error."""
+    events = _events(
+        [
+            b'data: {"choices": [{"index": 0, "delta": {"content": "par"}}]}',
+            b'data: {"error": {"message": "boom"}}',
+            b"data: [DONE]",
+        ]
+    )
+    assert json.loads(events[-2]) == {"error": {"message": "boom"}}
+    assert events[-1] == "[DONE]"
+    assert len(events) == 3
+
+
 def test_all_choices_finished_but_no_done_is_left_alone():
     events = _events(
         [

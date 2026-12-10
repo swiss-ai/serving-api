@@ -47,9 +47,12 @@ def test_upsert_rejects_bad_values(engine):
         upsert_rule(engine, "a@b.ch", "full", "admin", "forever", "adm")
     with pytest.raises(ValueError):
         upsert_rule(engine, "a@b.ch", "full", "robot", "1h", "adm")
+    # Self-serve opt-in was removed: users cannot record their own traffic.
+    with pytest.raises(ValueError):
+        upsert_rule(engine, "a@b.ch", "full", "self", "1h", "a@b.ch")
 
 
-def test_effective_level_is_max_of_active_rules(engine):
+def test_effective_level_follows_the_active_rule(engine):
     from backend.services.monitoring_service import (
         get_effective_level,
         upsert_rule,
@@ -59,7 +62,8 @@ def test_effective_level_is_max_of_active_rules(engine):
     upsert_rule(engine, "u@ethz.ch", "metadata", "admin", "1d", "adm")
     assert get_effective_level(engine, "u@ethz.ch") == "metadata"
 
-    upsert_rule(engine, "u@ethz.ch", "full", "self", "1h", "u@ethz.ch")
+    _effective_level_cache.clear()
+    upsert_rule(engine, "u@ethz.ch", "full", "admin", "1h", "adm")
     assert get_effective_level(engine, "u@ethz.ch") == "full"
 
     _effective_level_cache.clear()
@@ -231,11 +235,14 @@ def test_admin_crud_roundtrip(client):
         client.app.dependency_overrides.clear()
 
 
-# ---------- self-serve API ----------
+# ---------- self-serve API (removed) ----------
 
 
-def test_profile_monitoring_roundtrip(client, monkeypatch):
+def test_users_cannot_turn_on_recording_for_themselves(client, engine, monkeypatch):
+    """The self-serve endpoints are gone: no method on the old path does
+    anything, and no rule is written."""
     import backend.routers.profile as profile_router
+    from backend.services.monitoring_service import get_rules_for
 
     monkeypatch.setattr(
         profile_router,
@@ -244,27 +251,21 @@ def test_profile_monitoring_roundtrip(client, monkeypatch):
     )
     headers = {"Authorization": "Bearer idp-token"}
 
-    empty = client.get("/v1/profile/monitoring", headers=headers).json()
-    assert empty["self_rule"] is None
-    # No rule means nothing is recorded.
-    assert empty["effective_level"] is None
-    assert empty["default"] is True
-
     put = client.put(
         "/v1/profile/monitoring",
         json={"level": "full", "ttl": "1d"},
         headers=headers,
     )
-    assert put.status_code == 200
-    assert put.json()["source"] == "self"
-
-    state = client.get("/v1/profile/monitoring", headers=headers).json()
-    assert state["self_rule"]["level"] == "full"
-    assert state["effective_level"] == "full"
-    assert state["default"] is False
-
-    off = client.delete("/v1/profile/monitoring", headers=headers)
-    assert off.json()["removed"] == 1
+    assert put.status_code in (404, 405)
+    assert client.get("/v1/profile/monitoring", headers=headers).status_code in (
+        404,
+        405,
+    )
+    assert client.delete("/v1/profile/monitoring", headers=headers).status_code in (
+        404,
+        405,
+    )
+    assert get_rules_for(engine, "me@ethz.ch", active_only=False) == []
 
 
 # ---------- usage metrics helpers ----------

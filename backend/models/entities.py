@@ -59,8 +59,8 @@ class PerfBenchmark(SQLModel, table=True):
 class UserMonitoringRule(SQLModel, table=True):
     """Turns on Langfuse tracing for one user's requests.
 
-    One rule per (owner_email, source): an admin-imposed rule and a self
-    opt-in can coexist; the effective level is the max of the active ones.
+    One rule per (owner_email, source). Only superadmins create rules
+    (source 'admin'); the self-serve opt-in ('self') was removed.
     Rules always expire (TTL presets enforced at the API layer) so
     monitoring can never be left on forever.
     """
@@ -73,7 +73,7 @@ class UserMonitoringRule(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     owner_email: str = Field(index=True)
     level: str  # 'metadata' | 'full'
-    source: str  # 'admin' | 'self'
+    source: str  # 'admin'
     expires_at: NaiveDatetime
     created_by: str
     note: str = Field(default="")
