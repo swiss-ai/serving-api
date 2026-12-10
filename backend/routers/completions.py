@@ -1,6 +1,6 @@
 import time
 
-from fastapi import APIRouter, Request, Depends
+from fastapi import APIRouter, HTTPException, Request, Depends
 from fastapi.responses import StreamingResponse
 from backend.middleware.auth import require_auth
 from backend.middleware.body import json_body
@@ -20,6 +20,7 @@ from backend.services.request_timeout import HEADER as REQUEST_TIMEOUT_HEADER
 from backend.services.request_timeout import allowed_seconds, upstream_headers
 from backend.services.route_service import resolve_route
 from backend.models.protocols import LLMRequest, LLMCompletionsRequest
+from pydantic import ValidationError
 
 router = APIRouter()
 
@@ -67,6 +68,26 @@ COMPLETION_RESERVED_KEYS = [
 ]
 
 
+def _build_request(request_class, **fields):
+    """Build the request model from the client's body, answering 400 when
+    the body does not fit it.
+
+    The body is a plain dict, not a Pydantic route parameter, so FastAPI
+    does not validate it: a missing ``model`` or a field of the wrong type
+    raised ValidationError here and reached the client as a 500. That
+    traceback also printed the start of the caller's API key, which is one
+    of the fields.
+    """
+    try:
+        return request_class(**fields)
+    except ValidationError as exc:
+        first = exc.errors(include_url=False, include_input=False)[0]
+        field = ".".join(str(part) for part in first["loc"])
+        raise HTTPException(
+            status_code=400, detail=f"{field}: {first['msg']}"
+        ) from None
+
+
 @router.post("/v1/chat/completions")
 async def chat_completion(
     request: Request,
@@ -94,8 +115,8 @@ async def chat_completion(
         else:
             reorg_data["extra_body"][k] = v
 
-    llm_request = LLMRequest(
-        user_id=token, opt_out=opt_out, app_title=app_title, **reorg_data
+    llm_request = _build_request(
+        LLMRequest, user_id=token, opt_out=opt_out, app_title=app_title, **reorg_data
     )
 
     # Shape first: a malformed id is a 404 and needs no DNT lookup. Then
@@ -197,8 +218,12 @@ async def completion(
         else:
             reorg_data["extra_body"][k] = v
 
-    llm_request = LLMCompletionsRequest(
-        user_id=token, opt_out=opt_out, app_title=app_title, **reorg_data
+    llm_request = _build_request(
+        LLMCompletionsRequest,
+        user_id=token,
+        opt_out=opt_out,
+        app_title=app_title,
+        **reorg_data,
     )
 
     # Shape first: a malformed id is a 404 and needs no DNT lookup. Then
