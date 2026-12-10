@@ -1,0 +1,54 @@
+# Backend dependencies. This file says what we depend on; uv.lock holds the
+# exact versions that CI, the Docker image and local installs all use. Edit
+# this file, then run `make lock`. Never install from it without the lock: an
+# unpinned resolve at image build time is how sqlmodel 0.0.46 reached prod
+# untested.
+[project]
+name = "serving-api-backend"
+version = "0"
+# Keep in sync with backend/Dockerfile and the CI workflows.
+requires-python = "==3.15.*"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "httpx",
+    "python-dotenv",
+    "pydantic",
+    "loguru",
+    "aiohttp",
+    "async-lru",
+    "backoff",
+    "langfuse",
+    "openai",
+    # ==0.0.46 matches prod. From 0.0.45 a plain `datetime` field is UTCDateTime
+    # and rejects naive values at insert. Timestamp columns use pydantic
+    # NaiveDatetime (DateTime(timezone=False)), so this pin keeps that check in
+    # CI and the image. sqlmodel<0.0.45 hides the bug; do not restore it.
+    "sqlmodel==0.0.50",
+    "psycopg2-binary",
+    "pyjwt[crypto]",
+    "pydantic-settings",
+    "redis",
+    "hiredis",
+    "alembic",
+    # Imported directly; previously only present transitively.
+    "requests",
+    "cachetools",
+    "sqlalchemy",
+    # request.form() for the multipart /v1/audio/* routes.
+    "python-multipart",
+    # Reads the optional local country database for the usage page's address list.
+    "maxminddb",
+]
+
+# Dev/test tools, installed on top of the runtime packages by `make install-dev`.
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "testcontainers==4.15.0",
+    "ruff==0.17.6",
+]
+
+# Dependencies only: the backend is run from the source tree, not installed.
+[tool.uv]
+package = false
