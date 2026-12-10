@@ -9,6 +9,32 @@ def get_settings():
     return Settings()
 
 
+def otela_head_addrs(settings=None) -> list[str]:
+    """Every OpenTela gateway to list models from and route to, in priority
+    order: OTELA_HEAD_ADDR first, then OTELA_EXTRA_HEAD_ADDRS. Trailing
+    slashes stripped, blanks and duplicates dropped. A model served by more
+    than one head is routed to the earliest one in this list."""
+    settings = settings or get_settings()
+    extra = getattr(settings, "otela_extra_head_addrs", "") or ""
+    heads: list[str] = []
+    for addr in [settings.otela_head_addr, *extra.split(",")]:
+        addr = (addr or "").strip().rstrip("/")
+        if addr and addr not in heads:
+            heads.append(addr)
+    return heads
+
+
+def dnt_endpoints(settings=None) -> list[str]:
+    """Where to read the DNT from: the fixture file alone when
+    OTELA_FIXTURE_PATH is set (the dev path for iterating on the UI against
+    synthesised payloads), otherwise ``<head>/v1/dnt/table`` for each head."""
+    settings = settings or get_settings()
+    if settings.otela_fixture_path:
+        return [settings.otela_fixture_path]
+    heads = otela_head_addrs(settings) or [settings.otela_head_addr]
+    return [head + "/v1/dnt/table" for head in heads]
+
+
 class Settings(BaseSettings):
     # Selects the active IdP. Both credential sets can be present at once; this
     # flag decides which one is live, so a prod cutover (or rollback) is a
@@ -52,6 +78,11 @@ class Settings(BaseSettings):
         default="",
         validation_alias=AliasChoices("otela_head_addr", "ocf_head_addr"),
     )
+    # More OpenTela gateways to run next to otela_head_addr, as comma-separated
+    # base URLs of the same form. Models are listed from every head and each
+    # request goes to the head serving its model (see otela_head_addrs). Empty
+    # means one head, exactly as before.
+    otela_extra_head_addrs: str = ""
     # When set, /v1/models* reads this JSON file instead of calling
     # $otela_head_addr/v1/dnt/table. Used for UI iteration against synthesised
     # upgraded payloads (see backend/tests/fixtures/build_upgraded.py).

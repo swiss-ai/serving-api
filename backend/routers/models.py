@@ -14,18 +14,17 @@ from backend.services.model_access_service import PUBLIC, load_overrides, may_ed
 from backend.services.model_service import get_all_models, platform_namespaced
 from backend.services.monitoring_service import is_admin
 from backend.services.passthrough_service import get_synthetic_entries
-from backend.config import get_settings
+from backend.config import dnt_endpoints, get_settings
 
 router = APIRouter()
 settings = get_settings()
 
 
-def _dnt_endpoint() -> str:
-    """When OTELA_FIXTURE_PATH is set, read DNT from disk instead of HTTP —
-    used for iterating on the UI against synthesised post-upgrade payloads."""
-    if settings.otela_fixture_path:
-        return settings.otela_fixture_path
-    return settings.otela_head_addr + "/v1/dnt/table"
+def _dnt_endpoint() -> list[str]:
+    """One DNT endpoint per OpenTela head. When OTELA_FIXTURE_PATH is set,
+    read DNT from disk instead of HTTP — used for iterating on the UI
+    against synthesised post-upgrade payloads."""
+    return dnt_endpoints(settings)
 
 
 async def _with_passthrough(models: list[dict], with_details: bool) -> list[dict]:

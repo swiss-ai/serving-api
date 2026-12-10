@@ -1,11 +1,15 @@
 import json
+import logging
 import re
 import pathlib
+from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
 from backend.config import get_settings, parse_hardware_info
 from backend.services.passthrough_service import PLATFORM_PREFIX
+
+logger = logging.getLogger("backend")
 
 
 def _peer_metadata(node_info: dict) -> dict:
@@ -153,17 +157,29 @@ def platform_namespaced(models: list[dict]) -> list[dict]:
     return [m for m in models if listing_exclusion(m) is None]
 
 
-def get_all_models(endpoint: str, with_details: bool = False):
+def get_all_models(endpoint: str | list[str], with_details: bool = False):
     """Return one entry per (peer, model) pair served on the network.
+
+    ``endpoint`` is one DNT endpoint or a list of them (one per OpenTela
+    head); a list is concatenated in order, and a head that cannot be read
+    contributes nothing rather than hiding the others. The heads are read at
+    the same time, so a slow one costs its own timeout, not the sum.
 
     The frontend aggregates these by model id and by worker_group_id to
     produce the model card + replica count. We keep the granularity at the
     peer level so multi-node replicas show their full topology (head +
     metrics-only followers all share the same worker_group_id).
     """
+    if not isinstance(endpoint, str):
+        if len(endpoint) == 1:
+            return get_all_models(endpoint[0], with_details)
+        with ThreadPoolExecutor(max_workers=len(endpoint) or 1) as pool:
+            per_head = pool.map(lambda e: get_all_models(e, with_details), endpoint)
+            return [model for models in per_head for model in models]
     try:
         data = _load_dnt(endpoint)
-    except Exception:
+    except Exception as exc:
+        logger.warning("DNT read failed for %s: %s", endpoint, exc)
         return []
     models = []
     for node_info in data.values():

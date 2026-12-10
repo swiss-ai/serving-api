@@ -720,6 +720,41 @@ def test_fetch_dnt_reads_fixture_file(tmp_path):
     assert data == {"/p": {"labels": {}, "service": []}}
 
 
+def test_fetch_dnt_merges_heads_and_survives_one_failing():
+    """Several heads: one table across all of them. A head that fails is
+    left out; None (stale cache / fail-open) only when every head failed."""
+
+    class S:
+        otela_fixture_path = ""
+        otela_head_addr = "http://v1"
+        otela_extra_head_addrs = "http://v2"
+
+    v1 = {"/p": _dnt_peer("old", "public")}
+    v2 = {"/p": _dnt_peer("new", "a@epfl.ch"), "w": _dnt_peer("new", "a@epfl.ch")}
+
+    def fetching(tables):
+        return patch.object(
+            authorization_service,
+            "fetch_dnt_table",
+            new=AsyncMock(side_effect=lambda endpoint: tables.get(endpoint)),
+        )
+
+    with patch.object(authorization_service, "get_settings", return_value=S()):
+        with fetching({"http://v1/v1/dnt/table": v1, "http://v2/v1/dnt/table": v2}):
+            both = _run(authorization_service._fetch_dnt())
+        with fetching({"http://v2/v1/dnt/table": v2}):
+            only_v2 = _run(authorization_service._fetch_dnt())
+        with fetching({}):
+            neither = _run(authorization_service._fetch_dnt())
+
+    # "/p" is a peer id on both heads; neither entry may be lost.
+    assert len(both) == 3
+    assert sorted(_build_dnt_view(both)["entries"]) == ["new", "old"]
+    assert len(_build_dnt_view(both)["entries"]["new"]) == 2
+    assert sorted(_build_dnt_view(only_v2)["entries"]) == ["new"]
+    assert neither is None
+
+
 # ── the listing path honours overrides too ──────────────────────────────────
 
 

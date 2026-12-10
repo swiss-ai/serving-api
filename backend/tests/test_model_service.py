@@ -187,6 +187,34 @@ def test_request_failure_returns_empty():
     assert out == []
 
 
+def test_several_heads_are_merged_and_a_failing_one_is_skipped():
+    """One entry list across every head; a head that cannot be read must not
+    hide what the others serve."""
+
+    def fake_get(url, timeout=None):
+        if url.startswith("http://v1"):
+            raise Exception("head down")
+        return _dnt_response({"w1": PEER_NEW_BINARY_HEAD})
+
+    endpoints = ["http://v1/v1/dnt/table", "http://v2/v1/dnt/table"]
+    with patch("backend.services.model_service.requests.get", side_effect=fake_get):
+        out = get_all_models(endpoints, with_details=True)
+    assert [e["id"] for e in out] == ["swiss-ai/Apertus-8B"]
+
+
+def test_several_heads_keep_head_order():
+    tables = {
+        "http://v1/v1/dnt/table": {"/QmOld": PEER_OLD_BINARY},
+        "http://v2/v1/dnt/table": {"w1": PEER_NEW_BINARY_HEAD},
+    }
+    with patch(
+        "backend.services.model_service.requests.get",
+        side_effect=lambda url, timeout=None: _dnt_response(tables[url]),
+    ):
+        out = get_all_models(list(tables))
+    assert [e["id"] for e in out] == ["legacy/Llama-70B", "swiss-ai/Apertus-8B"]
+
+
 # ── /v1/models passthrough merge ────────────────────────────────────────────
 
 

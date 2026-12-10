@@ -24,15 +24,110 @@ chat/completions/embeddings:
   ``/rerank``, ``/score``, ``/classify``, ``/tokenize``, ``/detokenize``.
 """
 
+import asyncio
+import logging
+import time
 from dataclasses import dataclass
 
-from backend.config import get_settings
+from backend.config import get_settings, otela_head_addrs
 from backend.middleware.ratelimit import enforce_rate_limit
 from backend.services.passthrough_service import (
     ResolvedModel,
     endpoint as passthrough_endpoint,
     resolve_model,
 )
+
+logger = logging.getLogger("backend")
+
+# How long a model -> head map is served before it is refreshed. Short, so a
+# model that moves between heads is followed within seconds.
+_HEAD_MAP_TTL_SECONDS = 10
+
+
+@dataclass
+class _HeadMap:
+    """Which head serves which model, for one configured list of heads."""
+
+    heads: tuple[str, ...]
+    expires: float
+    served: dict[str, set[str]]  # head -> the model ids it last listed
+    by_model: dict[str, str]  # model id -> the first head listing it
+
+
+_head_map: _HeadMap | None = None
+_head_map_refresh: asyncio.Task | None = None
+
+
+def _served_models(table: dict) -> set[str]:
+    """Model ids a head can route to right now: the ``model=`` identities of
+    its peers' services, as in model_service.get_all_models. Pending peers
+    (no service yet) are left out — they cannot take a request."""
+    return {
+        identity[len("model=") :]
+        for node_info in table.values()
+        for service in node_info.get("service") or []
+        for identity in service.get("identity_group") or []
+        if identity.startswith("model=")
+    }
+
+
+async def _refresh_head_map(heads: tuple[str, ...]) -> None:
+    """Rebuild the model -> head map from every head's DNT table. A head
+    whose table cannot be read keeps the models it last listed, so a blip on
+    one head does not send its models to another."""
+    global _head_map
+    # Imported here: authorization_service pulls in the token cache and the
+    # database layer, which this module otherwise has no need of.
+    from backend.services.authorization_service import fetch_dnt_table
+
+    previous = _head_map.served if _head_map and _head_map.heads == heads else {}
+    tables = await asyncio.gather(
+        *(fetch_dnt_table(head + "/v1/dnt/table") for head in heads)
+    )
+    served: dict[str, set[str]] = {}
+    for head, table in zip(heads, tables):
+        try:
+            served[head] = _served_models(table)
+        except Exception:
+            logger.warning("DNT read failed for %s; keeping its last models", head)
+            served[head] = previous.get(head, set())
+    by_model: dict[str, str] = {}
+    # Reversed, so the earliest head listing a model is the one that sticks.
+    for head in reversed(heads):
+        for model_id in served[head]:
+            by_model[model_id] = head
+    _head_map = _HeadMap(
+        heads, time.monotonic() + _HEAD_MAP_TTL_SECONDS, served, by_model
+    )
+
+
+async def _head_for(model: str) -> str:
+    """The OpenTela head to send ``model`` to.
+
+    One configured head (or fixture mode): that head, with no lookup at all.
+    Several: the first head, in configured order, whose DNT table lists the
+    model; the primary when none does or nothing could be read, which is
+    what a single-head deployment does for an unknown model (the gateway
+    answers 503).
+
+    The map is cached in-process and refreshed in the background once it is
+    older than _HEAD_MAP_TTL_SECONDS, so only the very first request waits
+    on the heads; every later one is answered from the map in hand."""
+    global _head_map_refresh
+    settings = get_settings()
+    heads = tuple(otela_head_addrs(settings))
+    if len(heads) < 2 or getattr(settings, "otela_fixture_path", ""):
+        return settings.otela_head_addr
+    current = _head_map if _head_map and _head_map.heads == heads else None
+    if current is None or time.monotonic() >= current.expires:
+        if _head_map_refresh is None or _head_map_refresh.done():
+            _head_map_refresh = asyncio.ensure_future(_refresh_head_map(heads))
+        if current is None:
+            await asyncio.shield(_head_map_refresh)
+            current = _head_map
+    if current is None or not isinstance(model, str):
+        return heads[0]
+    return current.by_model.get(model, heads[0])
 
 
 @dataclass(frozen=True)
@@ -95,6 +190,6 @@ async def resolve_route(
         return Route(
             passthrough_endpoint(provider), provider.api_key, provider.device, resolved
         )
-    head = get_settings().otela_head_addr
+    head = await _head_for(resolved.upstream_id if resolved is not None else model)
     base = head + ("/v1/service/llm/" if server_root else "/v1/service/llm/v1/")
     return Route(base, user_token, None, resolved)

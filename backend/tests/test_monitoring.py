@@ -539,6 +539,9 @@ def test_admin_models_lists_everything_with_hidden_reasons(client):
     # Ours: listed, and the two peers aggregate into one row.
     ours = by_id["SwissAI-Research/swiss-ai/Apertus-v1.5-8B"]
     assert ours["hidden_reason"] is None and ours["peers"] == 2
+    # OpenTela rows name the head they were read from; passthrough rows don't.
+    assert "head" in ours
+    assert by_id["RCP-AIaaS/swiss-ai/Apertus-v1.5-8B"]["head"] == ""
     # Username-suffixed 2-segment id: hidden with the naming reason.
     assert "3 segments" in by_id["MiniMaxAI/MiniMax-M2.5-bdoan"]["hidden_reason"]
     # Well-formed user launch on an old OpenTela: hidden with the version reason.
