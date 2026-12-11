@@ -15,6 +15,7 @@ x-backend: &backend
     # An explicitly empty fixture path opts into live discovery.
     OTELA_FIXTURE_PATH: ${LOCAL_OTELA_FIXTURE_PATH-/app/backend/tests/fixtures/dnt_table_live.json}
     OTELA_HEAD_ADDR: ${LOCAL_OTELA_HEAD_ADDR:-}
+    OTELA_EXTRA_HEAD_ADDRS: ${LOCAL_OTELA_EXTRA_HEAD_ADDRS:-}
 
 services:
   bootstrap:
