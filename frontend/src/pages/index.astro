@@ -31,52 +31,106 @@ const chatAppUrl = process.env.CHAT_APP_URL || "https://chat.swissai.svc.cscs.ch
 
 const contributors = [
   {
+    name: "Robert Smith",
+    role: "Serving & Platform Lead",
+    avatar: "/images/contributers/robert_matthew_smith.jpeg",
+    url: "https://www.linkedin.com/in/robmsmt"
+  },
+  {
+    name: "Alexander Sternfeld",
+    role: "Apertus Search Lead",
+    avatar: "/images/contributers/alexander_sternfeld.jpeg",
+    url: "https://www.linkedin.com/in/alexander-sternfeld-93a01799/"
+  },
+  {
+    name: "Anunay Yadav",
+    role: "Research Associate"
+  }
+];
+
+// Shown as a row of small avatars; the name is the tooltip and the link text.
+const previousContributors = [
+  {
     name: "Ilia Badanin",
-    role: "Student Engineer",
     avatar: "/images/contributers/ilia_badanin.jpeg",
     url: "https://ch.linkedin.com/in/ilia-badanin"
   },
   {
+    name: "Elia Palme",
+    avatar: "/images/contributers/elia_palme.jpeg",
+    url: "https://www.cscs.ch/about/staff"
+  },
+  {
     name: "Aryan Ahadinia",
-    role: "Student Engineer",
     avatar: "/images/contributers/aryan_ahadinia.jpeg",
     url: "https://aryanahadinia.github.io"
   },
   {
     name: "Faruk Zahiragić",
-    role: "Student Engineer",
     avatar: "/images/contributers/faruk_zahiragic.jpeg",
     url: "https://www.linkedin.com/in/faruk-zahiragic"
-  },
-  {
-    name: "Alexander Sternfeld",
-    role: "Research Associate ",
-    avatar: "/images/contributers/alexander_sternfeld.jpeg",
-    url: "https://www.linkedin.com/in/alexander-sternfeld-93a01799/"
-  },
-  {
-    name: "Elia Palme",
-    role: "Senior Software Engineer",
-    avatar: "/images/contributers/elia_palme.jpeg",
-    url: "https://www.cscs.ch/about/staff"
-  },
-  {
-    name: "Robert Smith",
-    role: "System Expert",
-    avatar: "/images/contributers/robert_matthew_smith.jpeg",
-    url: "https://www.linkedin.com/in/robmsmt"
-  },
+  }
+];
+
+const advisors = [
   {
     name: "Xiaozhe Yao",
-    role: "Project Lead",
+    role: "Founding Researcher",
     avatar: "/images/contributers/xiaozhe_yao.jpeg",
     url: "https://about.yao.sh"
   },
   {
     name: "Imanol Schlag",
-    role: "Project Lead",
+    role: "Founding Lead & Advisor, Apertus",
     avatar: "/images/contributers/imanol_schlag.jpeg",
     url: "https://ischlag.github.io/"
+  },
+  {
+    name: "Stefano Schuppli",
+    role: "Advisor, CSCS Inference",
+    avatar: "/images/contributers/stefano_schuppli.jpeg",
+    url: "https://www.linkedin.com/in/schups/"
+  },
+  {
+    name: "Ana Klimovic",
+    role: "Advisor, ETH Systems Group",
+    avatar: "/images/contributers/ana_klimovic.jpeg",
+    url: "https://anakli.inf.ethz.ch/"
+  },
+  {
+    name: "Matéo Muller",
+    role: "Advisor, EPFL RCP team",
+    avatar: "/images/contributers/mateo_muller.jpeg",
+    url: "https://www.linkedin.com/in/muller-mateo/"
+  }
+];
+
+const projects = [
+  {
+    name: "ServeKit",
+    description: "Optimizations for serving LLMs with minimal cold-start latency. Wraps SGLang and adds fast weight loading for Lustre storage such as CSCS capstor and iopsstor, cutting weight loading by 75x to 170x on GH200.",
+    url: "https://github.com/eth-easl/servekit",
+    people: [
+      {
+        name: "Youssef Boughizane",
+        role: "Lead Developer",
+        url: "https://www.linkedin.com/in/youssef-boughizane-086247163/"
+      }
+    ]
+  },
+  {
+    name: "Apertus-Search",
+    description: "Full-text search over the 4.85 billion documents of the Apertus 1.0 pretraining and posttraining corpus. Every unique text is stored once and traces back to each file it came from.",
+    url: "https://github.com/swiss-ai/data-indexing",
+    site: "https://apertus-search.swissai.svc.cscs.ch",
+    article: "/articles/06-apertus-search",
+    people: [
+      {
+        name: "Alexander Sternfeld",
+        role: "Lead Developer",
+        url: "https://www.linkedin.com/in/alexander-sternfeld/"
+      }
+    ]
   }
 ];
 
@@ -84,19 +138,28 @@ const sponsors = [
   {
     name: "CSCS",
     logo: "/cscs-logo.svg",
+    url: "https://www.cscs.ch/",
     component: CSCSLogo
   },
   {
     name: "ETH Zurich",
-    logo: "/images/sponsors/eth-zurich.svg"
+    logo: "/images/sponsors/eth-zurich.svg",
+    url: "https://ethz.ch/en.html"
   },
   {
     name: "ETHZ AI Center",
-    logo: "/images/sponsors/eth-ai-center.png"
+    logo: "/images/sponsors/eth-ai-center.png",
+    url: "https://ai.ethz.ch/"
   },
   {
     name: "EPFL",
-    logo: "/images/sponsors/epfl.png"
+    logo: "/images/sponsors/epfl.png",
+    url: "https://www.epfl.ch/en/"
+  },
+  {
+    name: "EPFL SCITAS",
+    logo: "/images/sponsors/epfl-scitas.jpg",
+    url: "https://www.epfl.ch/research/facilities/scitas/"
   }
 ];
 ---
@@ -241,16 +304,119 @@ const sponsors = [
       <section class="animate space-y-8">
         <div class="text-center">
           <h2 class="text-3xl font-bold text-slate-900 dark:text-white mb-4">
-            Platform Contributors
+            Platform Engineers
           </h2>
           <p class="text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto mb-8">
             Meet the talented team behind Switzerland's AI infrastructure
           </p>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {contributors.map(contributor => (
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          {contributors.map(person => (
             <div class="card p-6 text-center hover:shadow-xl transition-all duration-300">
-              <ContributorCard {...contributor} />
+              <ContributorCard {...person} />
+            </div>
+          ))}
+          <a href="/jobs" class="card p-6 text-center border-2 border-dashed border-indigo-300 dark:border-indigo-700 hover:shadow-xl transition-all duration-300">
+            <div class="flex flex-col items-center gap-3 p-4">
+              <div aria-hidden="true" class="w-16 h-16 rounded-full flex items-center justify-center border-2 border-dashed border-indigo-400 dark:border-indigo-500 text-indigo-600 dark:text-indigo-400 text-2xl font-semibold">+</div>
+              <div class="flex flex-col items-center text-center">
+                <span class="font-medium text-black dark:text-white">Your face here</span>
+                <span class="text-sm text-indigo-600 dark:text-indigo-400">We're hiring, see open positions</span>
+              </div>
+            </div>
+          </a>
+        </div>
+      </section>
+
+      <!-- Advisors Section -->
+      <section class="animate space-y-8">
+        <div class="text-center">
+          <h2 class="text-3xl font-bold text-slate-900 dark:text-white mb-4">
+            Advisors
+          </h2>
+          <p class="text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto mb-8">
+            Guiding the direction of the platform
+          </p>
+        </div>
+        <div class="flex flex-wrap justify-center gap-6">
+          {advisors.map(person => (
+            <div class="card p-6 text-center hover:shadow-xl transition-all duration-300 w-full md:w-[calc(50%-0.75rem)] lg:w-[calc(33.333%-1rem)]">
+              <ContributorCard {...person} />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <!-- Previous Contributors Section -->
+      <section class="animate space-y-8">
+        <div class="text-center">
+          <h2 class="text-3xl font-bold text-slate-900 dark:text-white mb-4">
+            Previous Contributors
+          </h2>
+          <p class="text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto mb-8">
+            Thanks to those who helped build the platform
+          </p>
+        </div>
+        <ul class="flex flex-wrap justify-center gap-3">
+          {previousContributors.map(person => (
+            <li>
+              <a href={person.url} target="_blank" rel="noopener noreferrer" title={person.name} aria-label={person.name}>
+                <img
+                  src={person.avatar}
+                  alt={person.name}
+                  loading="lazy"
+                  class="w-12 h-12 rounded-full object-cover ring-2 ring-white dark:ring-slate-800 grayscale-[60%] opacity-85 hover:grayscale-0 hover:opacity-100 hover:scale-110 transition-all duration-200"
+                />
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <!-- Projects Spotlight Section -->
+      <section class="animate space-y-8">
+        <div class="text-center">
+          <h2 class="text-3xl font-bold text-slate-900 dark:text-white mb-4">
+            Projects Spotlight
+          </h2>
+          <p class="text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto mb-8">
+            Open-source work built on and around the platform
+          </p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {projects.map(project => (
+            <div class="card p-6 hover:shadow-xl transition-all duration-300 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-xl font-semibold text-slate-900 dark:text-white">
+                  <a href={project.site ?? project.url} target="_blank" rel="noopener noreferrer" class="hover:underline">
+                    {project.name}
+                  </a>
+                </h3>
+                <a href={project.url} target="_blank" rel="noopener noreferrer"
+                   class="inline-flex items-center gap-2 text-sm font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300">
+                  <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" clip-rule="evenodd"/>
+                  </svg>
+                  GitHub
+                </a>
+              </div>
+              <p class="text-slate-600 dark:text-slate-400">
+                {project.description}
+                {project.article && (
+                  <a href={project.article} class="text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap">Read the article</a>
+                )}
+              </p>
+              <ul class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                {project.people.map(person => (
+                  <li>
+                    <a href={person.url} target="_blank" rel="noopener noreferrer"
+                       class="font-medium text-slate-900 dark:text-white hover:underline">
+                      {person.name}
+                    </a>
+                    <span class="text-slate-500 dark:text-slate-400"> · {person.role}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
           ))}
         </div>
@@ -267,11 +433,13 @@ const sponsors = [
           </p>
         </div>
         <div class="card p-6 md:p-12">
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-12 items-center justify-items-center">
+          <div class="flex flex-wrap gap-4 md:gap-12 items-center justify-center max-w-3xl mx-auto">
             {sponsors.map(sponsor => (
               sponsor.component ? (
                 <div class="w-44 h-24 md:w-48 md:h-24 flex items-center justify-center opacity-70 dark:opacity-100 hover:opacity-100 dark:bg-slate-50 dark:rounded-lg dark:p-6 transition-all duration-500 ease-out transform hover:scale-105">
-                  <sponsor.component class="h-16 w-auto object-contain" width={158} height={48} />
+                  <a href={sponsor.url} target="_blank" rel="noopener noreferrer" aria-label={sponsor.name} class="w-full h-full flex items-center justify-center">
+                    <sponsor.component class="h-16 w-auto object-contain" width={158} height={48} />
+                  </a>
                 </div>
               ) : (
                 <div class="w-44 h-24 md:w-48 md:h-24 flex items-center justify-center opacity-70 dark:opacity-100 hover:opacity-100 dark:bg-slate-50 dark:rounded-lg dark:p-6 transition-all duration-500 ease-out transform hover:scale-105">

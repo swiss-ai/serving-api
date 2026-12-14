@@ -1,0 +1,46 @@
+---
+import PageLayout from "@layouts/PageLayout.astro";
+import Container from "@components/Container.astro";
+import { SITE } from "@consts";
+
+// One entry per open position. `description` is a list of paragraphs.
+const positions = [
+  {
+    title: "Position title to be announced",
+    type: "",
+    description: ["The job description will be published here soon."],
+  },
+];
+
+const link = "text-indigo-600 dark:text-indigo-400 underline";
+---
+
+<PageLayout title="Jobs" description="Open positions in the Swiss AI Initiative - Research Platform team">
+  <Container>
+    <div class="space-y-6 py-8">
+      <div class="animate text-center">
+        <h1 class="text-4xl md:text-5xl font-bold gradient-text mb-4">Your face here</h1>
+        <p class="text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto">
+          Join the team that builds and runs Switzerland's AI research platform.
+        </p>
+      </div>
+
+      {positions.map((position) => (
+        <div class="animate card p-8 space-y-3">
+          <h2 class="text-xl font-bold text-slate-900 dark:text-white">{position.title}</h2>
+          {position.type && <p class="text-sm text-slate-500 dark:text-slate-400">{position.type}</p>}
+          {position.description.map((paragraph) => (
+            <p class="text-slate-600 dark:text-slate-300 leading-relaxed">{paragraph}</p>
+          ))}
+        </div>
+      ))}
+
+      <div class="animate card p-8">
+        <h2 class="text-xl font-bold text-slate-900 dark:text-white mb-3">How to apply</h2>
+        <p class="text-slate-600 dark:text-slate-300 leading-relaxed">
+          Write to <a class={link} href={`mailto:${SITE.EMAIL}`}>{SITE.EMAIL}</a>.
+        </p>
+      </div>
+    </div>
+  </Container>
+</PageLayout>
