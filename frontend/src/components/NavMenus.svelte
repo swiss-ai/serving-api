@@ -1,5 +1,5 @@
 <script>
-  // The collapsed nav: Apertus, Model Stats and About dropdowns and,
+  // The collapsed nav: Apertus, Stats and About dropdowns and,
   // depending on session state, either a profile menu (My Usage, API Key,
   // Users for admins, Sign out) or a Sign in button. Session and admin
   // status are resolved server-side in Header.astro and passed as props —
@@ -32,12 +32,15 @@
           label: 'Apertus-Search',
           external: true,
         },
+        // No href: shown greyed out and not clickable until it launches.
+        { label: 'Evals (Lens)', note: 'Coming soon', disabled: true },
       ],
     },
     {
       key: 'stats',
-      label: 'Model Stats',
+      label: 'Stats',
       links: [
+        { href: '/platform', label: 'Platform' },
         { href: '/leaderboard', label: 'Leaderboard' },
         { href: '/performance', label: 'Performance' },
       ],
@@ -118,9 +121,15 @@
       {menu.label}
     </p>
     {#each menu.links as link}
-      <a href={link.href} class="block text-sm font-medium text-slate-600 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 transition-colors py-1" {...linkTarget(link)}>
-        {link.label}
-      </a>
+      {#if link.disabled}
+        <span aria-disabled="true" class="block text-sm font-medium text-slate-400 dark:text-slate-600 cursor-not-allowed py-1">
+          {link.label} <span class="text-xs font-normal">- {link.note}</span>
+        </span>
+      {:else}
+        <a href={link.href} class="block text-sm font-medium text-slate-600 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-400 transition-colors py-1" {...linkTarget(link)}>
+          {link.label}
+        </a>
+      {/if}
     {/each}
   </div>
   {/each}
@@ -172,7 +181,14 @@
       {#if openMenu === menu.key}
         <div class="absolute right-0 mt-2 w-44 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 z-50">
           {#each menu.links as link}
-            <a href={link.href} class={itemClass} {...linkTarget(link)}>{link.label}</a>
+            {#if link.disabled}
+              <span aria-disabled="true" class="block px-4 py-2 text-sm text-slate-400 dark:text-slate-600 cursor-not-allowed">
+                {link.label}
+                <span class="block text-xs">{link.note}</span>
+              </span>
+            {:else}
+              <a href={link.href} class={itemClass} {...linkTarget(link)}>{link.label}</a>
+            {/if}
           {/each}
         </div>
       {/if}

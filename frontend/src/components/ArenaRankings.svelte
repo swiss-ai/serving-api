@@ -1,14 +1,31 @@
 <script>
   import { getModelLogo } from '@lib/modelLogos';
-  import { onMount } from 'svelte';
   import { getApiUrl } from '../lib/config';
-  
-  export let elosData = {}; // Initial data: {model: {input, output, total}}
+
+  export let elosData = {}; // Initial model data: {model: {input, output, total, requests, lastActive}}
   export let enableDateFilter = false;
-  
+
+  // Two rankings over the same usage_daily store: by model and by the
+  // institution (email domain) of the people making the requests.
+  const VIEWS = {
+    model: { label: 'Models', nameLabel: 'Model', path: '/v1/leaderboard', listKey: 'models', nameKey: 'model' },
+    institution: {
+      label: 'Institutions',
+      nameLabel: 'Institution',
+      path: '/v1/leaderboard/institutions',
+      listKey: 'institutions',
+      nameKey: 'institution',
+    },
+  };
+
+  let view = 'model';
   let timeRange = 30; // Default to 30 days
   let loading = false;
-  let currentData = elosData;
+  let rows = Object.entries(elosData).map(([name, t]) => ({ name, ...t }));
+
+  // Text sorts A to Z on the first click, numbers largest first.
+  let sortKey = 'total';
+  let sortDir = 'desc';
 
   // Calendar-day windows against usage_daily (days=1 is "today"), matching
   // the My Usage page — same store, same semantics, same windows, same labels.
@@ -17,29 +34,50 @@
     value: d,
   }));
 
-  // If initial data is provided, use it. But better to rely on fetching for consistency 
-  // if we want to ensure the "Last X Days" logic is strictly followed from the client's 'now'.
-  // However, for SSR, we accept elosData.
-  
-  $: sortedRankings = Object.entries(currentData)
-    .filter(([model, tokens]) => {
-      return tokens.total > 0 &&
-             !model.startsWith('/') &&
-             !model.startsWith('[') &&
-             !model.startsWith('@');
+  $: columns = [
+    { key: 'name', label: VIEWS[view].nameLabel, text: true },
+    ...(view === 'institution' ? [{ key: 'users', label: 'Users' }] : []),
+    { key: 'requests', label: 'Requests' },
+    { key: 'input', label: 'Input Tokens' },
+    { key: 'output', label: 'Output Tokens' },
+    { key: 'total', label: 'Total Tokens' },
+  ];
+
+  // The rank is always the position by total tokens, whatever the table is
+  // sorted by, so a model keeps its number when the order changes.
+  $: ranked = rows
+    .filter(({ name, total }) => {
+      return total > 0 &&
+             !name.startsWith('/') &&
+             !name.startsWith('[') &&
+             !name.startsWith('@');
     })
-    .sort(([,a], [,b]) => b.total - a.total)
-    .map(([model, tokens], index) => ({
+    .sort((a, b) => b.total - a.total)
+    .map((row, index) => ({
+      ...row,
       rank: index + 1,
-      model,
-      tokens,
-      displayName: getDisplayName(model),
-      subtitle: [
-        `${formatNumber(tokens.requests)} requests`,
-        formatLastActive(tokens.lastActive),
-      ].filter(Boolean).join(' · ')
+      displayName: view === 'model' ? getDisplayName(row.name) : row.name,
+      logo: view === 'model' ? getModelLogo(row.name) : null,
+      detail: view === 'institution' && row.domain && row.domain !== row.name ? row.domain : '',
+      subtitle: formatLastActive(row.lastActive),
     }));
-  
+
+  $: sortedRankings = [...ranked].sort((a, b) => {
+    const order = sortKey === 'name'
+      ? a.displayName.localeCompare(b.displayName)
+      : (a[sortKey] || 0) - (b[sortKey] || 0);
+    return (sortDir === 'asc' ? order : -order) || a.rank - b.rank;
+  });
+
+  function sortBy(column) {
+    if (sortKey === column.key) {
+      sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+    } else {
+      sortKey = column.key;
+      sortDir = column.text ? 'asc' : 'desc';
+    }
+  }
+
   function getDisplayName(modelName) {
     return modelName.replace('-responses', '').replace(/apertus3-/, '');
   }
@@ -84,24 +122,28 @@
     return num.toString();
   }
 
-  async function fetchData(days) {
+  async function fetchData() {
     loading = true;
+    const requested = view;
+    const { path, listKey, nameKey } = VIEWS[requested];
     try {
-      const response = await fetch(`${getApiUrl()}/v1/leaderboard?days=${days}`);
+      const response = await fetch(`${getApiUrl()}${path}?days=${timeRange}`);
       if (!response.ok) throw new Error('Network response was not ok');
       const result = await response.json();
+      if (requested !== view) return; // the other tab was opened meanwhile
 
-      let newData = {};
-      for (const m of result.models || []) {
-        if (m.model) newData[m.model] = {
-          input: m.prompt_tokens || 0,
-          output: m.completion_tokens || 0,
-          total: m.total_tokens || 0,
-          requests: m.requests || 0,
-          lastActive: m.last_active || null,
-        };
-      }
-      currentData = newData;
+      rows = (result[listKey] || [])
+        .filter(item => item[nameKey])
+        .map(item => ({
+          name: item[nameKey],
+          domain: item.domain || null,
+          users: item.users || 0,
+          input: item.prompt_tokens || 0,
+          output: item.completion_tokens || 0,
+          total: item.total_tokens || 0,
+          requests: item.requests || 0,
+          lastActive: item.last_active || null,
+        }));
     } catch (error) {
       console.error("Failed to fetch data:", error);
     } finally {
@@ -111,27 +153,53 @@
 
   function handleTimeRangeChange(days) {
     timeRange = days;
-    fetchData(days);
+    fetchData();
   }
+
+  function handleViewChange(next) {
+    if (next === view) return;
+    view = next;
+    rows = [];
+    if (sortKey === 'users') sortKey = 'total';
+    fetchData();
+  }
+
+  const pill = (active) =>
+    `px-3 py-1.5 text-sm font-medium rounded-lg transition-colors ${
+      active
+        ? 'bg-blue-600 text-white shadow-sm'
+        : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'
+    }`;
 </script>
 
 <div class="w-full space-y-4">
-  {#if enableDateFilter}
-    <div class="flex flex-wrap gap-2 justify-center sm:justify-end">
-      {#each timeRanges as range}
+  <div class="flex flex-wrap gap-4 items-center justify-center sm:justify-between">
+    <div class="flex gap-2" role="tablist" aria-label="Ranking">
+      {#each Object.entries(VIEWS) as [key, { label }]}
         <button
-          class="px-3 py-1.5 text-sm font-medium rounded-lg transition-colors
-            {timeRange === range.value 
-              ? 'bg-blue-600 text-white shadow-sm' 
-              : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700'}"
-          on:click={() => handleTimeRangeChange(range.value)}
-          disabled={loading}
+          role="tab"
+          aria-selected={view === key}
+          class={pill(view === key)}
+          on:click={() => handleViewChange(key)}
         >
-          {range.label}
+          {label}
         </button>
       {/each}
     </div>
-  {/if}
+    {#if enableDateFilter}
+      <div class="flex flex-wrap gap-2">
+        {#each timeRanges as range}
+          <button
+            class={pill(timeRange === range.value)}
+            on:click={() => handleTimeRangeChange(range.value)}
+            disabled={loading}
+          >
+            {range.label}
+          </button>
+        {/each}
+      </div>
+    {/if}
+  </div>
 
   <div class="relative min-h-[200px] {loading ? 'opacity-50 pointer-events-none' : ''} transition-opacity duration-200">
       {#if loading}
@@ -148,54 +216,65 @@
             <thead>
               <tr class="border-b border-gray-200 dark:border-gray-700">
                 <th class="text-left py-3 px-2 font-semibold text-gray-700 dark:text-gray-300">Rank</th>
-                <th class="text-left py-3 px-4 font-semibold text-gray-700 dark:text-gray-300">Model</th>
-                <th class="text-right py-3 px-2 font-semibold text-gray-700 dark:text-gray-300">Input Tokens</th>
-                <th class="text-right py-3 px-2 font-semibold text-gray-700 dark:text-gray-300">Output Tokens</th>
-                <th class="text-right py-3 px-2 font-semibold text-gray-700 dark:text-gray-300">Total Tokens</th>
+                {#each columns as column}
+                  <th
+                    class="py-3 {column.text ? 'text-left px-4' : 'text-right px-2'} font-semibold text-gray-700 dark:text-gray-300"
+                    aria-sort={sortKey === column.key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                  >
+                    <button
+                      class="inline-flex items-center gap-1 hover:text-blue-600 dark:hover:text-blue-400"
+                      title="Sort by {column.label.toLowerCase()}"
+                      on:click={() => sortBy(column)}
+                    >
+                      {column.label}
+                      <span aria-hidden="true" class="w-3 text-xs {sortKey === column.key ? '' : 'opacity-30'}">
+                        {sortKey === column.key && sortDir === 'asc' ? '▲' : '▼'}
+                      </span>
+                    </button>
+                  </th>
+                {/each}
               </tr>
             </thead>
             <tbody>
-              {#each sortedRankings as {rank, model, tokens, displayName, subtitle}}
+              {#each sortedRankings as row (row.name)}
                 <tr class="border-b border-gray-100 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
                   <td class="py-3 px-2">
                     <div class="flex items-center space-x-2">
-                      <span class="font-bold {getRankColor(rank)} text-lg">
-                        #{rank}
+                      <span class="font-bold {getRankColor(row.rank)} text-lg">
+                        #{row.rank}
                       </span>
                       <span class="text-lg">
-                        {getRankIcon(rank)}
+                        {getRankIcon(row.rank)}
                       </span>
                     </div>
                   </td>
                   <td class="py-3 px-4">
                     <div class="flex items-center space-x-3">
-                      {#if getModelLogo(model)}
-                        <img src={getModelLogo(model)} alt="" class="w-6 h-6 rounded-sm flex-shrink-0" />
+                      {#if row.logo}
+                        <img src={row.logo} alt="" class="w-6 h-6 rounded-sm flex-shrink-0" />
                       {/if}
                       <div>
-                        <div class="font-medium text-gray-900 dark:text-gray-100" title={model}>{displayName}</div>
-                        {#if displayName !== model}
-                          <div class="text-xs text-gray-500 dark:text-gray-400">{model}</div>
+                        <div class="font-medium text-gray-900 dark:text-gray-100" title={row.name}>{row.displayName}</div>
+                        {#if row.displayName !== row.name}
+                          <div class="text-xs text-gray-500 dark:text-gray-400">{row.name}</div>
                         {/if}
-                        <div class="text-xs text-gray-500 dark:text-gray-400">{subtitle}</div>
+                        {#if row.detail}
+                          <div class="text-xs text-gray-500 dark:text-gray-400">{row.detail}</div>
+                        {/if}
+                        <div class="text-xs text-gray-500 dark:text-gray-400">{row.subtitle}</div>
                       </div>
                     </div>
                   </td>
-                  <td class="py-3 px-2 text-right">
-                    <div class="font-mono text-gray-700 dark:text-gray-300" title={tokens.input.toLocaleString()}>
-                      {formatNumber(tokens.input)}
-                    </div>
-                  </td>
-                  <td class="py-3 px-2 text-right">
-                    <div class="font-mono text-gray-700 dark:text-gray-300" title={tokens.output.toLocaleString()}>
-                      {formatNumber(tokens.output)}
-                    </div>
-                  </td>
-                  <td class="py-3 px-2 text-right">
-                    <div class="font-mono font-semibold text-gray-900 dark:text-gray-100" title={tokens.total.toLocaleString()}>
-                      {formatNumber(tokens.total)}
-                    </div>
-                  </td>
+                  {#each columns.slice(1) as column}
+                    <td class="py-3 px-2 text-right">
+                      <div
+                        class="font-mono {column.key === 'total' ? 'font-semibold text-gray-900 dark:text-gray-100' : 'text-gray-700 dark:text-gray-300'}"
+                        title={(row[column.key] || 0).toLocaleString()}
+                      >
+                        {formatNumber(row[column.key] || 0)}
+                      </div>
+                    </td>
+                  {/each}
                 </tr>
               {/each}
             </tbody>

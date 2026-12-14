@@ -3,11 +3,14 @@ import { cn } from "@lib/utils";
 
 type Props = {
   class?: string;
+  // "reading" (1024px) suits prose pages; "wide" (1280px) is for the home
+  // page, data pages, and the header and footer.
+  size?: "reading" | "wide";
 };
 
-const { class: className } = Astro.props;
+const { class: className, size = "reading" } = Astro.props;
 ---
 
-<div class={cn("mx-auto max-w-screen-lg px-6", className)}>
+<div class={cn("mx-auto px-6", size === "wide" ? "max-w-screen-xl" : "max-w-screen-lg", className)}>
   <slot />
 </div>

@@ -1,0 +1,144 @@
+---
+import PageLayout from "@layouts/PageLayout.astro";
+import Container from "@components/Container.astro";
+import { SITE } from "@consts";
+
+const link = "text-indigo-600 dark:text-indigo-400 underline";
+const external = { target: "_blank", rel: "noopener noreferrer" };
+
+const repos = [
+  {
+    name: "model-launch (sml)",
+    url: "https://github.com/swiss-ai/model-launch",
+    description: "our model launch tool",
+  },
+  {
+    name: "serving-api",
+    url: "https://github.com/swiss-ai/serving-api",
+    description: "the FastAPI gateway and web frontend",
+  },
+];
+
+// Taken from a previous posting (student assistant for inference and
+// serving), as an example of the work rather than a list of openings.
+const tasks = [
+  {
+    title: "Bringing up new models",
+    body: "Serve new open-weight releases (Apertus, Qwen, DeepSeek, GLM, Kimi, gpt-oss) on vLLM and SGLang; pick tensor, data and expert parallelism; debug chat templates, tool-call and reasoning parsers.",
+  },
+  {
+    title: "Inference performance",
+    body: "Benchmark throughput and latency, load-test with k6, and try KV-cache offloading (LMCache, Mooncake), fast weight loading from Lustre, and CUDA 13 / ROCm builds for GH200 and MI300 GPUs.",
+  },
+  {
+    title: "HPC launch tooling",
+    body: "Make it easy to launch models for Apertus. Extend sml to new clusters and container runtimes (pyxis, Apptainer), and make job submission idempotent and robust to FirecREST errors.",
+  },
+  {
+    title: "Container images and CI",
+    body: "Build multi-arch (arm64/amd64) vLLM and SGLang images on the cluster, with scanning, linting and integration tests.",
+  },
+  {
+    title: "API gateway",
+    body: "Add OpenAI-compatible routes (chat, responses, embeddings, rerank, audio), fix streaming edge cases, and work on auth, rate limiting and usage accounting in FastAPI and Postgres.",
+  },
+  {
+    title: "Observability",
+    body: "GPU metrics (DCGM, vmagent, Grafana), health checks, and the performance and leaderboard pages.",
+  },
+  {
+    title: "Operations",
+    body: "Keep the platform running smoothly.",
+  },
+];
+---
+
+<PageLayout title="Jobs" description="Work on inference and serving for Apertus on the Swiss AI Research Platform">
+  <Container>
+    <div class="space-y-6 py-8">
+      <div class="animate text-center">
+        <h1 class="text-4xl md:text-5xl font-bold gradient-text mb-4">Your face here</h1>
+        <p class="text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto">
+          Join the team that runs inference and serving for Apertus.
+        </p>
+      </div>
+
+      <div class="animate card p-8 space-y-4">
+        <h2 class="text-xl font-bold text-slate-900 dark:text-white">What we do</h2>
+        <p class="text-slate-600 dark:text-slate-300 leading-relaxed">
+          We run the open LLM inference and serving platform of the Swiss AI Initiative. It hosts Apertus (the
+          Swiss open foundation model) and other open-weight models on the Alps supercomputer at CSCS and on
+          Kubernetes, behind a public OpenAI-compatible API.
+        </p>
+        <p class="text-slate-600 dark:text-slate-300 leading-relaxed">
+          The work primarily lives in two open-source repositories:
+        </p>
+        <ul class="list-disc pl-6 space-y-1 text-slate-600 dark:text-slate-300">
+          {repos.map((repo) => (
+            <li>
+              <a class={link} href={repo.url} {...external}>{repo.name}</a>: {repo.description}
+            </li>
+          ))}
+        </ul>
+        <p class="text-slate-600 dark:text-slate-300 leading-relaxed">
+          Other repositories are used in a more research-focused capacity, such as
+          <a class={link} href="https://github.com/swiss-ai/OpenTela" {...external}>OpenTela</a> and
+          model-launch-factory.
+        </p>
+      </div>
+
+      <div class="animate card p-8 space-y-4">
+        <h2 class="text-xl font-bold text-slate-900 dark:text-white">What you will work on</h2>
+        <p class="text-slate-600 dark:text-slate-300 leading-relaxed">
+          You will join a small engineering team and ship real pull requests to systems used by researchers
+          across Switzerland. Tasks vary with the needs at the time. These examples come from a previous
+          posting for a student assistant in inference and serving, and are drawn from recent work:
+        </p>
+        <dl class="space-y-3">
+          {tasks.map((task) => (
+            <div>
+              <dt class="font-semibold text-slate-900 dark:text-white">{task.title}</dt>
+              <dd class="text-slate-600 dark:text-slate-300 leading-relaxed">{task.body}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+
+      <div class="animate card p-8 space-y-4">
+        <h2 class="text-xl font-bold text-slate-900 dark:text-white">Students</h2>
+        <p class="text-slate-600 dark:text-slate-300 leading-relaxed">
+          We welcome motivated MSc students from ETH Zurich, EPFL, and other universities to join our inference
+          and serving work. Students can apply through our
+          <a class={link} href="https://forms.gle/Hm7RSzrECMUiTRyT7" {...external}>application form</a>.
+        </p>
+        <p class="text-slate-600 dark:text-slate-300 leading-relaxed">
+          Our favourite way to work with students on the inference and serving platform is a paid Research
+          Assistant (RA) position. ETH and EPFL limit these positions to 15 hours per week, and we have found
+          that our projects fit that format well. It also gives both sides a chance to see how we work together.
+        </p>
+        <p class="text-slate-600 dark:text-slate-300 leading-relaxed">
+          We are also open to semester and thesis projects. These have stricter rules and must involve a
+          professor from your department. Many students start as an RA and then do a semester or thesis
+          project with us.
+        </p>
+        <p class="text-slate-600 dark:text-slate-300 leading-relaxed">
+          More interested in the Apertus model itself than in inference and serving? The wider Apertus team has
+          its own
+          <a class={link} href="https://ischlag.github.io/student-roles/" {...external}>open student roles</a>,
+          including several on Apertus 2 Flash.
+        </p>
+      </div>
+
+      <div class="animate card p-8">
+        <h2 class="text-xl font-bold text-slate-900 dark:text-white mb-3">Engineers</h2>
+        <p class="text-slate-600 dark:text-slate-300 leading-relaxed">
+          We are always interested in connecting with motivated and talented people who want to work on
+          inference and serving for Apertus, so feel free to
+          <a class={link} href={`mailto:${SITE.EMAIL}`}>reach out</a>
+          if you're interested in future opportunities. The wider Apertus engineering team is currently hiring a
+          <a class={link} href="https://careers.epfl.ch/job/Lausanne-Post-Training-Engineer-Apertus/1164610655/" {...external}>Post-Training Engineer for Apertus</a>.
+        </p>
+      </div>
+    </div>
+  </Container>
+</PageLayout>
