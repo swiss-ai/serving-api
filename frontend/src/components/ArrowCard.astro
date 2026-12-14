@@ -15,9 +15,9 @@ if (!entry) {
   href={`/${entry.collection}/${entry.slug}`}
   class="card group flex flex-nowrap py-4 px-5 pr-12 items-center gap-4"
 >
-  <div class="flex flex-col flex-1 truncate">
+  <div class="flex flex-col flex-1 min-w-0">
     <div
-      class="font-bold text-lg text-slate-800 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors"
+      class="font-bold text-lg line-clamp-2 text-slate-800 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors"
     >
       {entry.data.title}
     </div>

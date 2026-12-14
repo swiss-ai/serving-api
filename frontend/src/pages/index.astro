@@ -102,7 +102,7 @@ const sponsors = [
 ---
 
 <PageLayout title={HOME.TITLE} description={HOME.DESCRIPTION}>
-  <Container>
+  <Container size="wide">
     <div class="space-y-20">
       
       <!-- Hero Section -->
@@ -210,11 +210,9 @@ const sponsors = [
             See all docs →
           </Link>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {docs.map(post => (
-            <div class="card p-6 hover:shadow-xl transition-all duration-300">
-              <ArrowCard entry={post} />
-            </div>
+            <ArrowCard entry={post} />
           ))}
         </div>
       </section>
@@ -234,9 +232,7 @@ const sponsors = [
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {articles.map(article => (
-            <div class="card p-6 hover:shadow-xl transition-all duration-300">
-              <ArrowCard entry={article} />
-            </div>
+            <ArrowCard entry={article} />
           ))}
         </div>
       </section>
