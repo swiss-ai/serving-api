@@ -44,7 +44,9 @@ const contributors = [
   },
   {
     name: "Anunay Yadav",
-    role: "Research Associate"
+    role: "Research Associate",
+    avatar: "/images/contributers/anunay_yadav.jpeg",
+    url: "https://www.linkedin.com/in/anunay-yadav-150277165/"
   }
 ];
 
@@ -75,7 +77,7 @@ const previousContributors = [
 const advisors = [
   {
     name: "Xiaozhe Yao",
-    role: "Founding Researcher",
+    role: "Founding Co-Lead",
     avatar: "/images/contributers/xiaozhe_yao.jpeg",
     url: "https://about.yao.sh"
   },
@@ -432,17 +434,17 @@ const sponsors = [
             Powered by Switzerland's leading research institutions
           </p>
         </div>
-        <div class="card p-6 md:p-12">
-          <div class="flex flex-wrap gap-4 md:gap-12 items-center justify-center max-w-3xl mx-auto">
+        <div class="card p-6 md:p-8">
+          <div class="flex flex-wrap gap-x-4 md:gap-x-24 gap-y-6 items-center justify-center max-w-6xl mx-auto">
             {sponsors.map(sponsor => (
               sponsor.component ? (
-                <div class="w-44 h-24 md:w-48 md:h-24 flex items-center justify-center opacity-70 dark:opacity-100 hover:opacity-100 dark:bg-slate-50 dark:rounded-lg dark:p-6 transition-all duration-500 ease-out transform hover:scale-105">
+                <div class="w-48 h-20 md:w-60 md:h-20 flex items-center justify-center opacity-70 dark:opacity-60 hover:opacity-100 dark:bg-white dark:rounded-lg dark:px-4 dark:py-1 transition-all duration-500 ease-out transform hover:scale-105">
                   <a href={sponsor.url} target="_blank" rel="noopener noreferrer" aria-label={sponsor.name} class="w-full h-full flex items-center justify-center">
-                    <sponsor.component class="h-16 w-auto object-contain" width={158} height={48} />
+                    <sponsor.component class="w-full max-h-16 md:max-h-20" />
                   </a>
                 </div>
               ) : (
-                <div class="w-44 h-24 md:w-48 md:h-24 flex items-center justify-center opacity-70 dark:opacity-100 hover:opacity-100 dark:bg-slate-50 dark:rounded-lg dark:p-6 transition-all duration-500 ease-out transform hover:scale-105">
+                <div class="w-48 h-20 md:w-60 md:h-20 flex items-center justify-center opacity-70 dark:opacity-60 hover:opacity-100 dark:bg-white dark:rounded-lg dark:px-4 dark:py-1 transition-all duration-500 ease-out transform hover:scale-105">
                   <SponsorCard {...sponsor} />
                 </div>
               )
