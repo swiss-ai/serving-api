@@ -21,6 +21,8 @@ def test_app_routes_registered(client):
         "/v1/models_detailed",
         "/v1/profile",
         "/v1/leaderboard",
+        "/v1/leaderboard/institutions",
+        "/v1/platform/usage",
         "/v1/perf",
         "/v1/rerank",
         "/v1/score",
@@ -147,6 +149,24 @@ def test_leaderboard_no_auth(client):
     assert body["days"] == 30
     assert isinstance(body["models"], list)
     assert client.get("/v1/leaderboard?days=0").status_code == 422
+
+
+def test_institution_leaderboard_no_auth(client):
+    response = client.get("/v1/leaderboard/institutions")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["days"] == 30
+    assert isinstance(body["institutions"], list)
+    assert client.get("/v1/leaderboard/institutions?days=0").status_code == 422
+
+
+def test_platform_usage_no_auth(client):
+    response = client.get("/v1/platform/usage?days=7")
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["series"]) == 7
+    assert set(body["windows"]) == {"day", "week", "month"}
+    assert client.get("/v1/platform/usage?days=366").status_code == 422
 
 
 @pytest.mark.parametrize(

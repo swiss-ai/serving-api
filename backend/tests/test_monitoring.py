@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from sqlmodel import Session
@@ -454,6 +454,58 @@ def test_usage_ranked_by_requests(engine):
         "busy@ethz.ch",
         "quiet@ethz.ch",
     ]
+
+
+def test_institution_domain():
+    from backend.services.usage_service import institution_domain
+
+    assert institution_domain("a@student.ethz.ch") == "ethz.ch"
+    assert institution_domain("A@EPFL.CH") == "epfl.ch"
+    assert institution_domain("a@cs.ox.ac.uk") == "ox.ac.uk"
+    assert institution_domain("user@localhost") == "localhost"
+
+
+def test_usage_by_institution_folds_small_and_personal_domains(engine):
+    from backend.services import usage_service
+
+    # Three ETH users across two subdomains: named, counted together.
+    usage_service.record_usage("a@ethz.ch", "m", 100, 10)
+    usage_service.record_usage("b@student.ethz.ch", "m", 100, 10)
+    usage_service.record_usage("c@inf.ethz.ch", "m", 100, 10)
+    # Two users only: below the threshold, so not named.
+    usage_service.record_usage("a@epfl.ch", "m", 5, 5)
+    usage_service.record_usage("b@epfl.ch", "m", 5, 5)
+    # A mail provider is never an institution, however many users it has.
+    for name in ("x", "y", "z"):
+        usage_service.record_usage(f"{name}@gmail.com", "m", 1, 1)
+    usage_service.flush(engine)
+
+    rows = usage_service.usage_by_institution(engine, days=1)
+    assert [r["institution"] for r in rows] == ["ETH Zurich", "Other"]
+    eth, other = rows
+    assert (eth["domain"], eth["users"], eth["requests"]) == ("ethz.ch", 3, 3)
+    assert eth["total_tokens"] == 330
+    assert (other["domain"], other["users"], other["requests"]) == (None, 5, 5)
+    assert other["total_tokens"] == 26
+
+
+def test_platform_usage_windows_and_series(engine):
+    from backend.services import usage_service
+
+    usage_service.record_usage("a@ethz.ch", "model-x", 10, 1)
+    usage_service.record_usage("a@ethz.ch", "model-y", 10, 1)
+    usage_service.record_usage("b@epfl.ch", "model-x", 20, 2)
+    usage_service.flush(engine)
+
+    result = usage_service.platform_usage(engine, days=7)
+    assert len(result["series"]) == 7  # a row per day, empty days included
+    assert result["series"][0]["requests"] == 0
+    today = result["series"][-1]
+    assert today["day"] == date.today().isoformat()
+    assert (today["requests"], today["total_tokens"]) == (3, 44)
+    assert today["active_users"] == 2  # a user on two models counts once
+    assert result["windows"]["day"] == {k: v for k, v in today.items() if k != "day"}
+    assert result["windows"]["month"]["requests"] == 3
 
 
 def test_usage_ignores_incomplete_records(engine):

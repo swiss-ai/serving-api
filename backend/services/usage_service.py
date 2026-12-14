@@ -229,3 +229,150 @@ def usage_for_user(engine, owner_email: str, days: int = 30) -> list[dict]:
     return _shape(
         _totals(engine, days, UsageDaily.model, owner_email=owner_email), "model"
     )
+
+
+# ---------- institution and platform-wide views ----------
+
+# An institution is the registrable domain of the account's email address.
+# Names for the domains we expect; any other domain is shown as itself.
+INSTITUTION_NAMES = {
+    "ethz.ch": "ETH Zurich",
+    "epfl.ch": "EPFL",
+    "cscs.ch": "CSCS",
+    "uzh.ch": "University of Zurich",
+    "unibe.ch": "University of Bern",
+    "unibas.ch": "University of Basel",
+    "unil.ch": "University of Lausanne",
+    "unige.ch": "University of Geneva",
+    "usi.ch": "USI",
+    "hevs.ch": "HES-SO Valais-Wallis",
+    "zhaw.ch": "ZHAW",
+    "psi.ch": "PSI",
+}
+# Mail providers say nothing about where someone works.
+PERSONAL_DOMAINS = frozenset(
+    {
+        "gmail.com",
+        "googlemail.com",
+        "outlook.com",
+        "hotmail.com",
+        "yahoo.com",
+        "icloud.com",
+        "proton.me",
+        "protonmail.com",
+        "gmx.ch",
+        "bluewin.ch",
+    }
+)
+# Second-level suffixes under which the organisation is the third label.
+_TWO_LABEL_SUFFIXES = frozenset({"ac.uk", "co.uk", "ac.at", "ac.jp", "edu.au"})
+# The institution leaderboard is public. A domain with fewer users than this
+# would publish what is close to one person's usage, so it is folded into
+# "Other" together with the personal mail providers.
+INSTITUTION_MIN_USERS = 3
+OTHER_INSTITUTION = "Other"
+
+
+def institution_domain(email: str) -> str:
+    """Registrable domain of an address: a@student.ethz.ch -> ethz.ch."""
+    labels = (email or "").rpartition("@")[2].lower().strip(".").split(".")
+    keep = 3 if ".".join(labels[-2:]) in _TWO_LABEL_SUFFIXES else 2
+    return ".".join(labels[-keep:])
+
+
+def usage_by_institution(engine, days: int = 30) -> list[dict]:
+    """Usage grouped by the users' institution, ranked by total tokens."""
+    groups: dict[str, dict] = {}
+    for row in usage_by_user(engine, days):
+        domain = institution_domain(row["user"])
+        group = groups.setdefault(
+            domain,
+            {
+                "users": 0,
+                "requests": 0,
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "last_active": None,
+            },
+        )
+        _add(group, row)
+        group["users"] += 1
+
+    out: dict[str, dict] = {}
+    for domain, group in groups.items():
+        named = (
+            domain
+            and domain not in PERSONAL_DOMAINS
+            and group["users"] >= INSTITUTION_MIN_USERS
+        )
+        name = INSTITUTION_NAMES.get(domain, domain) if named else OTHER_INSTITUTION
+        if name in out:
+            _add(out[name], group)
+            out[name]["users"] += group["users"]
+        else:
+            out[name] = {"institution": name, "domain": domain if named else None}
+            out[name].update(group)
+    rows = list(out.values())
+    for row in rows:
+        row["total_tokens"] = row["prompt_tokens"] + row["completion_tokens"]
+    rows.sort(key=lambda r: -r["total_tokens"])
+    return rows
+
+
+def _add(target: dict, source: dict) -> None:
+    for key in ("requests", "prompt_tokens", "completion_tokens"):
+        target[key] += source[key]
+    # ISO timestamps from one clock compare correctly as strings.
+    target["last_active"] = max(
+        filter(None, (target["last_active"], source["last_active"])), default=None
+    )
+
+
+def platform_usage(engine, days: int = 30) -> dict:
+    """Whole-platform totals: one entry per calendar day, oldest first, plus
+    totals for today, the last 7 days and the last 30 days.
+
+    usage_daily is aggregated by day, so a day is the finest resolution.
+    """
+    flush(engine)
+    sums = (
+        func.sum(UsageDaily.requests),
+        func.sum(UsageDaily.prompt_tokens),
+        func.sum(UsageDaily.completion_tokens),
+        func.count(func.distinct(UsageDaily.owner_email)),
+    )
+
+    def shape(reqs, pin, pout, users) -> dict:
+        return {
+            "requests": int(reqs or 0),
+            "prompt_tokens": int(pin or 0),
+            "completion_tokens": int(pout or 0),
+            "total_tokens": int(pin or 0) + int(pout or 0),
+            "active_users": int(users or 0),
+        }
+
+    since = _window_start(days)
+    with Session(engine) as session:
+        by_day = {
+            day: shape(*rest)
+            for day, *rest in session.exec(
+                sa_select(UsageDaily.day, *sums)
+                .where(UsageDaily.day >= since)
+                .group_by(UsageDaily.day)
+            ).all()
+        }
+        # Distinct users cannot be summed across days, so each window is
+        # counted by its own query.
+        windows = {
+            name: shape(
+                *session.exec(
+                    sa_select(*sums).where(UsageDaily.day >= _window_start(span))
+                ).one()
+            )
+            for name, span in (("day", 1), ("week", 7), ("month", 30))
+        }
+    series = []
+    for offset in range((date.today() - since).days + 1):
+        day = since + timedelta(days=offset)
+        series.append({"day": day.isoformat(), **by_day.get(day, shape(0, 0, 0, 0))})
+    return {"days": days, "series": series, "windows": windows}
