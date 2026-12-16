@@ -2,7 +2,6 @@
 import { type CollectionEntry, getCollection } from "astro:content";
 import PageLayout from "@layouts/PageLayout.astro";
 import Container from "@components/Container.astro";
-import ArrowCard from "@components/ArrowCard.astro";
 import { DOCS } from "@consts";
 
 const data = (await getCollection("guides"))
@@ -68,13 +67,20 @@ const years = Object.keys(posts).sort((a, b) => parseInt(b) - parseInt(a));
               </div>
             </div>
             
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <ul class="divide-y divide-black/10 dark:divide-white/10 border-y border-black/10 dark:border-white/10">
               {posts[year].map((post) => (
-                <div class="card p-6 hover:shadow-xl transition-all duration-300">
-                  <ArrowCard entry={post}/>
-                </div>
+                <li>
+                  <a href={`/${post.collection}/${post.slug}`} class="group block py-5">
+                    <h3 class="text-xl font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                      {post.data.title}
+                    </h3>
+                    <p class="mt-2 text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-3">
+                      {post.data.description}
+                    </p>
+                  </a>
+                </li>
               ))}
-            </div>
+            </ul>
           </section>
         ))}
       </div>
