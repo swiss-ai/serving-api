@@ -720,6 +720,56 @@ def test_fetch_dnt_reads_fixture_file(tmp_path):
     assert data == {"/p": {"labels": {}, "service": []}}
 
 
+def test_fetch_dnt_merges_heads_and_survives_one_failing():
+    """Several heads: one table across all of them. A head that fails
+    contributes its last table, or nothing if it never answered; None (stale
+    cache / fail-open) only when every head failed."""
+
+    class S:
+        otela_fixture_path = ""
+        otela_head_addr = "http://v1"
+        otela_extra_head_addrs = "http://v2"
+
+    v1 = {"/p": _dnt_peer("old", "public")}
+    v2 = {"/p": _dnt_peer("new", "a@epfl.ch"), "w": _dnt_peer("new", "a@epfl.ch")}
+
+    def fetching(tables):
+        return patch.object(
+            authorization_service,
+            "fetch_dnt_table",
+            new=AsyncMock(side_effect=lambda endpoint: tables.get(endpoint)),
+        )
+
+    authorization_service._last_head_tables.clear()
+    with patch.object(authorization_service, "get_settings", return_value=S()):
+        with fetching({"http://v2/v1/dnt/table": v2}):
+            only_v2 = _run(authorization_service._fetch_dnt())
+        with fetching({"http://v1/v1/dnt/table": v1, "http://v2/v1/dnt/table": v2}):
+            both = _run(authorization_service._fetch_dnt())
+        # v2 stops answering: its restricted model must stay known to the gate.
+        with fetching({"http://v1/v1/dnt/table": v1}):
+            v2_down = _run(authorization_service._fetch_dnt())
+        with (
+            fetching({"http://v1/v1/dnt/table": v1}),
+            patch.object(authorization_service, "_STALE_TTL_SECONDS", 0),
+            patch.object(authorization_service.time, "monotonic", return_value=10**9),
+        ):
+            v2_down_too_long = _run(authorization_service._fetch_dnt())
+        with fetching({}):
+            neither = _run(authorization_service._fetch_dnt())
+    authorization_service._last_head_tables.clear()
+
+    # "/p" is a peer id on both heads; neither entry may be lost.
+    assert len(both) == 3
+    assert sorted(_build_dnt_view(both)["entries"]) == ["new", "old"]
+    assert len(_build_dnt_view(both)["entries"]["new"]) == 2
+    assert sorted(_build_dnt_view(only_v2)["entries"]) == ["new"]
+    assert sorted(_build_dnt_view(v2_down)["entries"]) == ["new", "old"]
+    assert _build_dnt_view(v2_down)["entries"]["new"][0][0] == "a@epfl.ch"
+    assert sorted(_build_dnt_view(v2_down_too_long)["entries"]) == ["old"]
+    assert neither is None
+
+
 # ── the listing path honours overrides too ──────────────────────────────────
 
 

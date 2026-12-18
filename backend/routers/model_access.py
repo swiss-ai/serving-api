@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
-from backend.config import get_settings
+from backend.config import dnt_endpoints, get_settings
 from backend.services.auth_service import get_profile_from_accesstoken
 from backend.services.model_access_service import (
     InvalidPolicyError,
@@ -88,10 +88,8 @@ async def _require_caller(
     return Caller(email, is_admin(engine, email=email))
 
 
-def _dnt_endpoint() -> str:
-    if settings.otela_fixture_path:
-        return settings.otela_fixture_path
-    return settings.otela_head_addr + "/v1/dnt/table"
+def _dnt_endpoint() -> list[str]:
+    return dnt_endpoints(settings)
 
 
 def _launches_of(model_id: str) -> list[dict]:

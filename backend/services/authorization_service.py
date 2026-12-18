@@ -52,7 +52,7 @@ import time
 import aiohttp
 from fastapi import HTTPException
 
-from backend.config import get_settings
+from backend.config import dnt_endpoints, get_settings
 from backend.redis_cache import get_token_cache
 from backend.services.auth_service import get_email_for_token
 from backend.services.model_access_service import load_overrides
@@ -146,20 +146,51 @@ def grants_access(auth_value: str, email: str | None) -> bool:
     return email.strip().lower() in policy
 
 
-def _dnt_endpoint() -> str:
-    """When OTELA_FIXTURE_PATH is set, read DNT from disk instead of HTTP —
-    same fixture-mode dev path as backend/routers/models.py."""
-    settings = get_settings()
-    if settings.otela_fixture_path:
-        return settings.otela_fixture_path
-    return settings.otela_head_addr + "/v1/dnt/table"
+# Per head, the last table it returned and until when it may stand in for a
+# failed fetch (several heads only; see _fetch_dnt).
+_last_head_tables: dict[str, tuple[float, dict]] = {}
 
 
 async def _fetch_dnt() -> dict | None:
     """Fetch the DNT table (file in fixture mode, HTTP otherwise). Returns
     None on any failure so the caller can decide between stale cache and
-    fail-open."""
-    endpoint = _dnt_endpoint()
+    fail-open.
+
+    With several OpenTela heads their tables are fetched concurrently and
+    merged. A head that fails contributes the table it last returned (kept
+    in this process for _STALE_TTL_SECONDS), so its models' policies stay
+    enforced while it is unreachable, and the other heads' policies stay
+    current. Dropping it instead would make its restricted models unknown
+    to the gate, which allows them. None only when every head failed."""
+    endpoints = dnt_endpoints(get_settings())
+    if len(endpoints) == 1:
+        return await fetch_dnt_table(endpoints[0])
+    tables = await asyncio.gather(*(fetch_dnt_table(e) for e in endpoints))
+    if all(table is None for table in tables):
+        return None
+    now = time.monotonic()
+    merged: dict = {}
+    for endpoint, table in zip(endpoints, tables):
+        if table is not None:
+            _last_head_tables[endpoint] = (now + _STALE_TTL_SECONDS, table)
+        else:
+            until, table = _last_head_tables.get(endpoint, (0.0, None))
+            if table is None or now >= until:
+                logger.warning(
+                    "DNT fetch failed for %s and no recent table is held; "
+                    "its models are unknown to the gate until it answers",
+                    endpoint,
+                )
+                continue
+            logger.warning("DNT fetch failed for %s; using its last table", endpoint)
+        for key, node_info in table.items():
+            # Peer ids are per head; keep both if two heads reuse one.
+            merged[f"{endpoint}{key}" if key in merged else key] = node_info
+    return merged
+
+
+async def fetch_dnt_table(endpoint: str) -> dict | None:
+    """One DNT endpoint, read as _fetch_dnt describes; None on any failure."""
     try:
         if endpoint and not endpoint.startswith(("http://", "https://")):
             return json.loads(pathlib.Path(endpoint).read_text())

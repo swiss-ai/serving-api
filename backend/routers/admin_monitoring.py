@@ -141,17 +141,27 @@ async def all_models(
     from backend.services.model_service import get_all_models, listing_exclusion
     from backend.services.passthrough_service import admin_inventory
 
-    peers = get_all_models(_dnt_endpoint(), with_details=True)
+    # Read head by head so each row can say which OpenTela head serves it.
+    peers = []
+    every_head_answered = True
+    for endpoint in _dnt_endpoint():
+        head = endpoint.removesuffix("/v1/dnt/table")
+        from_head = get_all_models(endpoint, with_details=True)
+        every_head_answered = every_head_answered and bool(from_head)
+        peers.extend({**peer, "head": head} for peer in from_head)
 
     # Housekeeping, hung off the one admin view that already reads the whole
     # DNT. An access override whose launch has ended is inert — nothing can
     # present that launch_id again — so this is only about not accumulating a
     # row per model whose access was ever changed. It no-ops on an empty read
-    # rather than mistaking a failed DNT fetch for an empty mesh.
-    prune_dead_overrides(
-        request.app.state.engine,
-        {(p.get("labels") or {}).get("launch_id", "") for p in peers} - {""},
-    )
+    # rather than mistaking a failed DNT fetch for an empty mesh — and, with
+    # several heads, is skipped unless every head listed something: a head
+    # that is down for a while must not get its launches' overrides pruned.
+    if every_head_answered:
+        prune_dead_overrides(
+            request.app.state.engine,
+            {(p.get("labels") or {}).get("launch_id", "") for p in peers} - {""},
+        )
 
     by_id: dict[str, dict] = {}
     for peer in peers:
@@ -163,6 +173,7 @@ async def all_models(
             {
                 "id": model_id,
                 "source": "OpenTela",
+                "head": peer["head"],
                 "launched_by": peer.get("launched_by") or "",
                 "otela_version": peer.get("otela_version") or "",
                 "sml_version": peer.get("sml_version") or "",
@@ -179,6 +190,7 @@ async def all_models(
             {
                 "id": entry["id"],
                 "source": entry["source"],
+                "head": "",
                 "launched_by": entry["source"],
                 "otela_version": "",
                 # Passthrough models are hosted upstream, not launched by SML.

@@ -237,6 +237,12 @@ opt into a reachable OpenTela head (and launch models there):
 LOCAL_OTELA_FIXTURE_PATH= LOCAL_OTELA_HEAD_ADDR=http://<reachable-head>:8092 make run
 ```
 
+To run against several OpenTela gateways at once, add the others as a
+comma-separated list in `LOCAL_OTELA_EXTRA_HEAD_ADDRS` (`OTELA_EXTRA_HEAD_ADDRS`
+in a deployment). Models are listed from every head, and each request goes to
+the head whose `/v1/dnt/table` lists its model: the first one in the order
+`OTELA_HEAD_ADDR`, then the extras, and `OTELA_HEAD_ADDR` when none does.
+
 The upstream must be reachable from the backend container. The local chat is
 already connected to the backend with its own seeded API key. `make dummy-run`
 remains an alias for fixture startup plus optional demo usage data; `make

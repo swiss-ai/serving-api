@@ -134,6 +134,119 @@ def test_platform_namespace_forwards_full_id(_no_rate_limit):
     _no_rate_limit.assert_not_called()
 
 
+# ── several OpenTela heads ───────────────────────────────────────────────────
+
+
+class _TwoHeads:
+    otela_head_addr = "http://otela"
+    otela_extra_head_addrs = "http://otela2/"
+
+
+def _table(*model_ids):
+    return {
+        f"w{i}": {"service": [{"identity_group": [f"model={model_id}"]}]}
+        for i, model_id in enumerate(model_ids)
+    }
+
+
+@pytest.fixture
+def two_heads():
+    """Two heads whose DNT tables the test fills in; ``calls`` counts the
+    table fetches."""
+    tables: dict[str, dict | None] = {}
+    fetch = AsyncMock(side_effect=lambda endpoint: tables.get(endpoint))
+    route_service._head_map = None
+    with (
+        patch.object(route_service, "get_settings", return_value=_TwoHeads()),
+        patch(
+            "backend.services.authorization_service.fetch_dnt_table",
+            new=fetch,
+        ),
+        _resolve(None),
+    ):
+        yield tables, fetch
+    route_service._head_map = None
+
+
+V1_TABLE = "http://otela/v1/dnt/table"
+V2_TABLE = "http://otela2/v1/dnt/table"
+
+
+def _endpoint_for(model, **kwargs):
+    return asyncio.run(route_service.resolve_route(model, "tok", **kwargs)).endpoint
+
+
+def test_single_head_makes_no_table_fetch():
+    fetch = AsyncMock()
+    with (
+        _resolve(None),
+        patch("backend.services.authorization_service.fetch_dnt_table", new=fetch),
+    ):
+        assert _endpoint_for("u/org/m") == "http://otela/v1/service/llm/v1/"
+    fetch.assert_not_called()
+
+
+def test_model_on_second_head_routes_there(two_heads):
+    tables, _ = two_heads
+    tables[V1_TABLE] = _table("u/org/old")
+    tables[V2_TABLE] = _table("u/org/moved")
+    assert _endpoint_for("u/org/moved") == "http://otela2/v1/service/llm/v1/"
+    assert _endpoint_for("u/org/moved", server_root=True) == (
+        "http://otela2/v1/service/llm/"
+    )
+    assert _endpoint_for("u/org/old") == "http://otela/v1/service/llm/v1/"
+
+
+def test_model_on_both_heads_prefers_the_first(two_heads):
+    tables, _ = two_heads
+    tables[V1_TABLE] = _table("u/org/m")
+    tables[V2_TABLE] = _table("u/org/m")
+    assert _endpoint_for("u/org/m") == "http://otela/v1/service/llm/v1/"
+
+
+def test_unknown_model_falls_back_to_primary(two_heads):
+    tables, _ = two_heads
+    tables[V1_TABLE] = _table("u/org/a")
+    tables[V2_TABLE] = _table("u/org/b")
+    assert _endpoint_for("u/org/nowhere") == "http://otela/v1/service/llm/v1/"
+
+
+def test_unreadable_heads_fall_back_to_primary(two_heads):
+    """Both tables unreachable: route as a single-head deployment would."""
+    assert _endpoint_for("u/org/m") == "http://otela/v1/service/llm/v1/"
+
+
+def test_head_map_is_cached_between_requests(two_heads):
+    tables, fetch = two_heads
+    tables[V1_TABLE] = _table()
+    tables[V2_TABLE] = _table("u/org/m")
+    for _ in range(3):
+        assert _endpoint_for("u/org/m") == "http://otela2/v1/service/llm/v1/"
+    assert fetch.await_count == 2  # one per head, once
+
+
+def test_expired_map_is_served_while_it_refreshes(two_heads):
+    """Past the TTL the request is answered from the map in hand and the
+    refresh runs in the background; a head that then fails to answer keeps
+    the models it last listed."""
+    tables, fetch = two_heads
+    tables[V1_TABLE] = _table()
+    tables[V2_TABLE] = _table("u/org/m")
+
+    async def scenario():
+        first = await route_service.resolve_route("u/org/m", "tok")
+        route_service._head_map.expires = 0
+        tables[V2_TABLE] = None
+        stale = await route_service.resolve_route("u/org/m", "tok")
+        await route_service._head_map_refresh
+        after = await route_service.resolve_route("u/org/m", "tok")
+        return first, stale, after
+
+    for route in asyncio.run(scenario()):
+        assert route.endpoint == "http://otela2/v1/service/llm/v1/"
+    assert fetch.await_count == 4
+
+
 def test_restore_public_id_only_touches_dict_with_model():
     with _resolve(RCP_RESOLVED):
         route = asyncio.run(route_service.resolve_route(EMBED_PUBLIC, "tok"))
