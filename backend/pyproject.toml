@@ -24,7 +24,7 @@ dependencies = [
     # and rejects naive values at insert. Timestamp columns use pydantic
     # NaiveDatetime (DateTime(timezone=False)), so this pin keeps that check in
     # CI and the image. sqlmodel<0.0.45 hides the bug; do not restore it.
-    "sqlmodel==0.0.50",
+    "sqlmodel==0.0.51",
     "psycopg2-binary",
     "pyjwt[crypto]",
     "pydantic-settings",
@@ -46,7 +46,7 @@ dependencies = [
 dev = [
     "pytest==9.2.0",
     "testcontainers==4.15.0",
-    "ruff==0.17.6",
+    "ruff==0.17.8",
 ]
 
 # Dependencies only: the backend is run from the source tree, not installed.
